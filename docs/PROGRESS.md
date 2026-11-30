@@ -1202,3 +1202,15 @@ Dylan: photos are saved as taken, with too much background; he wants to zoom/cro
 - `src/components/PhotoCropper.tsx`: square frame with a circle guide; drag to move, pinch / mouse wheel / slider to zoom (1-5x), "Use photo" saves a 600x600 JPEG (about 10-100 KB). All in the browser.
 - `ImageUploadField` gets `crop` (on by default for `round` photos): picking a photo opens the cropper first, and a "Crop" button re-crops the photo already on file (so existing uncropped photos can be fixed). Applies to the child's photo on the Centre profile and the child/guardian photos on the parent online form. Logos/letterheads are unchanged. Photo consent rules unchanged (same save path).
 - Checked in a headless browser on a phone-sized screen (pick, zoom, drag, save, re-crop, cancel).
+
+## Document scanning steps 1-2: "Scan document" button (30 Nov 2026)
+
+Dylan, after testing a birth certificate on the scan test page: build the button on the child profile and on the parent link. No schema change.
+
+- `src/components/DocumentScanner.tsx`: button -> photo (camera or gallery) -> read on the device -> review dialog listing each person found (Child / Mother / Father) with editable first names, surname and ID number (live "Born … · female" check) and a tick to use each -> "Fill in the form". Nothing is saved by the scanner and the photo isn't kept; the form is still checked and saved as usual. Clear messages when nothing could be read.
+- `parseScannedDocument` in `src/lib/ocr/documentFields.ts` (tests with made-up data): lines after a "Mother/Moeder" or "Father/Vader" heading belong to that parent, the rest to the child (or the ID's owner); "Mother's surname"-style labels work; ID numbers not placed by section are placed by age and sex (under 16 = child, adult woman = mother, adult man = father); a smart ID barcode wins when found. Nothing is guessed.
+- Child profile: "Scan document" next to "Edit details" (opens Edit details filled in) and inside the Edit details form. Fills the child's name and ID number (date of birth/gender then fill from the ID on save, only if blank) and each parent's name and ID number, into the guardian with the same relationship, else one still marked generically ("Parent"), else a new row.
+- Parent online form (`/apply/...`): a "Save time: take a photo of the birth certificate" box at the top fills the child's name (new families), ID number, date of birth and gender, and the parents' names, ID numbers and Mother/Father. Staff still review submissions.
+- Photo reading code moved to `src/lib/ocr/readDocument.ts` (shared with the test page, which now also shows "What Scan document would fill in").
+- Not tested end-to-end in the build sandbox (model download blocked there); the button, dialog and error path were checked in a browser, the matching rules by tests. Real layouts may need rule tweaks: the test page shows what each document produces.
+- Not done: keeping the scanned photo as the child's document (the existing document upload still does that separately).

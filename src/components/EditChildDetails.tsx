@@ -15,6 +15,8 @@ import { formatCents } from "@/lib/formatMoney";
 import { SaIdHint } from "@/components/SaIdHint";
 import { pickBillingGuardianId } from "@/lib/billingContact";
 import { isGenericRelationship, parseSaId, relationshipForGender } from "@/lib/saId";
+import { DocumentScanner } from "@/components/DocumentScanner";
+import type { ScannedPerson } from "@/lib/ocr/documentFields";
 
 // Parents/guardians on file (Centre profile only). With these, Edit details
 // also edits the parents' basics (Dylan, 30 Nov 2026: children were added
@@ -181,6 +183,52 @@ export function EditChildDetails({
     return out;
   }
 
+  // "Scan document": put what was read into the form (nothing is saved
+  // until Save). The child's date of birth and gender come from the ID
+  // number on save, as when it's typed. Each parent goes to the guardian
+  // with the same relationship, else one still listed generically
+  // ("Parent"), else a new row.
+  const [scanNote, setScanNote] = useState<string | null>(null);
+  function applyScan(people: ScannedPerson[]) {
+    const kid = people.find((p) => p.role === "child");
+    if (kid) {
+      setF((prev) => ({
+        ...prev,
+        ...(kid.firstName ? { firstName: kid.firstName } : {}),
+        ...(kid.lastName ? { lastName: kid.lastName } : {}),
+        ...(kid.idNumber ? { childIdNumber: kid.idNumber } : {}),
+      }));
+    }
+    const parents = people.filter((p) => p.role !== "child");
+    if (parents.length > 0) {
+      setGuardians((prev) => {
+        const list = [...prev];
+        const taken = new Set<string>();
+        for (const p of parents) {
+          const rel = p.role === "mother" ? "Mother" : p.role === "father" ? "Father" : "";
+          let row =
+            list.find((g) => !taken.has(g.key) && rel && g.relationship.trim().toLowerCase() === rel.toLowerCase()) ??
+            list.find((g) => !taken.has(g.key) && isGenericRelationship(g.relationship));
+          if (!row) {
+            row = guardianForm();
+            list.push(row);
+          }
+          taken.add(row.key);
+          const i = list.indexOf(row);
+          list[i] = {
+            ...row,
+            ...(p.firstName ? { firstName: p.firstName } : {}),
+            ...(p.lastName ? { lastName: p.lastName } : {}),
+            ...(p.idNumber ? { idNumber: p.idNumber } : {}),
+            ...(rel && isGenericRelationship(row.relationship) ? { relationship: rel, relAuto: true } : {}),
+          };
+        }
+        return list;
+      });
+    }
+    setScanNote("Filled in from the scan. Check the details below, then Save changes.");
+  }
+
   /** Saves the parents/guardians; returns any notes for the page. */
   async function saveGuardians(changes: { g: GuardianForm; body: Record<string, unknown> }[]): Promise<string[]> {
     const notes: string[] = [];
@@ -242,6 +290,7 @@ export function EditChildDetails({
   async function openForm() {
     setF(initial(child));
     setGuardians(initialGuardians());
+    setScanNote(null);
     setError(null);
     setPreview(null);
     setOpen(true);
@@ -386,9 +435,19 @@ export function EditChildDetails({
 
   if (!open) {
     return (
-      <Button type="button" variant="secondary" size="sm" onClick={openForm}>
-        Edit details
-      </Button>
+      <div className="flex flex-wrap gap-2">
+        <Button type="button" variant="secondary" size="sm" onClick={openForm}>
+          Edit details
+        </Button>
+        {editsGuardians && (
+          <DocumentScanner
+            onApply={(people) => {
+              void openForm(); // resets the form synchronously, then the scan fills it
+              applyScan(people);
+            }}
+          />
+        )}
+      </div>
     );
   }
 
@@ -448,6 +507,14 @@ export function EditChildDetails({
               Cancel
             </button>
           </div>
+
+          {editsGuardians && (
+            <div className="flex flex-wrap items-center gap-3 rounded-lg border border-border p-3 text-sm text-muted-foreground">
+              <DocumentScanner onApply={applyScan} />
+              <span>Photograph a birth certificate or ID to fill in the names and ID numbers.</span>
+            </div>
+          )}
+          {scanNote && <p className="rounded-lg border border-success/30 bg-success/5 p-3 text-sm text-success">{scanNote}</p>}
 
           <div className="grid gap-3 sm:grid-cols-2">
             <Field label="First name" id="ed-first">

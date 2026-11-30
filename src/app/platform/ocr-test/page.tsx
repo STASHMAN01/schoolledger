@@ -12,11 +12,14 @@
 import { useEffect, useRef, useState } from "react";
 import { Badge, Button, Card, Label, PageHeader } from "@/components/ui";
 import { loadScanner, scannerIsDownloaded } from "@/lib/ocr/assets";
+import { photoToCanvas, readBarcode, readText } from "@/lib/ocr/readDocument";
 import {
   findSaIdNumbers,
   labelledFields,
+  parseScannedDocument,
   parseSmartIdBarcode,
   type FoundIdNumber,
+  type ScannedPerson,
   type LabelledField,
   type SmartIdBarcode,
 } from "@/lib/ocr/documentFields";
@@ -30,6 +33,7 @@ type Result = {
   barcode: { raw: string; parsed: SmartIdBarcode | null } | null;
   idNumbers: FoundIdNumber[];
   fields: Partial<Record<LabelledField, string>>;
+  people: ScannedPerson[];
 };
 
 const FIELD_LABELS: Record<LabelledField, string> = {
@@ -39,10 +43,6 @@ const FIELD_LABELS: Record<LabelledField, string> = {
   sex: "Sex",
   placeOfBirth: "Place of birth",
 };
-
-// Long side in pixels. Phone photos are ~4000px; this keeps reading quick
-// while staying sharp enough for small print.
-const MAX_SIDE = 2000;
 
 export default function OcrTestPage() {
   // "ready" once the scanner has loaded; it starts loading as soon as the
@@ -75,36 +75,7 @@ export default function OcrTestPage() {
       if (old) URL.revokeObjectURL(old);
       return url;
     });
-    const img = new Image();
-    img.src = url;
-    await img.decode();
-    const scale = Math.min(1, MAX_SIDE / Math.max(img.naturalWidth, img.naturalHeight));
-    const canvas = document.createElement("canvas");
-    canvas.width = Math.round(img.naturalWidth * scale);
-    canvas.height = Math.round(img.naturalHeight * scale);
-    canvas.getContext("2d", { willReadFrequently: true })!.drawImage(img, 0, 0, canvas.width, canvas.height);
-    canvasRef.current = canvas;
-  }
-
-  async function readBarcode(canvas: HTMLCanvasElement): Promise<string | null> {
-    const zx = await import("@zxing/library");
-    const { width, height } = canvas;
-    const data = canvas.getContext("2d", { willReadFrequently: true })!.getImageData(0, 0, width, height).data;
-    const lum = new Uint8ClampedArray(width * height);
-    for (let i = 0, p = 0; p < lum.length; i += 4, p++) {
-      lum[p] = (data[i] * 299 + data[i + 1] * 587 + data[i + 2] * 114) / 1000;
-    }
-    const reader = new zx.MultiFormatReader();
-    const hints = new Map();
-    hints.set(zx.DecodeHintType.POSSIBLE_FORMATS, [zx.BarcodeFormat.PDF_417, zx.BarcodeFormat.CODE_39]);
-    hints.set(zx.DecodeHintType.TRY_HARDER, true);
-    reader.setHints(hints);
-    try {
-      const source = new zx.RGBLuminanceSource(lum, width, height, width, height, 0, 0);
-      return reader.decode(new zx.BinaryBitmap(new zx.HybridBinarizer(source))).getText();
-    } catch {
-      return null; // no barcode found
-    }
+    canvasRef.current = await photoToCanvas(file);
   }
 
   async function run() {
@@ -115,18 +86,12 @@ export default function OcrTestPage() {
     try {
       const barcodeText = await readBarcode(canvas);
       if (scannerState !== "ready") setStatus("Getting the scanner ready…");
-      const service = await loadScanner();
+      await loadScanner();
       setScannerState("ready");
       setStatus("Reading the document…");
       const started = performance.now();
-      const ocr = await service.recognize(canvas);
+      const lines = await readText(canvas);
       const seconds = (performance.now() - started) / 1000;
-      const lines: Line[] = ocr.lines
-        .map((items) => ({
-          text: items.map((i) => i.text).join(" ").trim(),
-          confidence: items.length ? items.reduce((s, i) => s + i.confidence, 0) / items.length : 0,
-        }))
-        .filter((l) => l.text);
       const texts = lines.map((l) => l.text);
       setResult({
         lines,
@@ -134,6 +99,7 @@ export default function OcrTestPage() {
         barcode: barcodeText ? { raw: barcodeText, parsed: parseSmartIdBarcode(barcodeText) } : null,
         idNumbers: findSaIdNumbers(barcodeText ? [...texts, barcodeText] : texts),
         fields: labelledFields(texts),
+        people: parseScannedDocument(texts, barcodeText),
       });
     } catch (err) {
       setError(
@@ -195,7 +161,27 @@ export default function OcrTestPage() {
       {result && (
         <div className="mt-6 flex flex-col gap-4">
           <Card as="div" className="p-5">
-            <h2 className="font-display mb-3 text-sm font-semibold text-foreground">What would be filled in</h2>
+            <h2 className="font-display mb-3 text-sm font-semibold text-foreground">
+              What &ldquo;Scan document&rdquo; would fill in
+            </h2>
+            {result.people.length === 0 ? (
+              <p className="text-sm text-muted-foreground">Nobody could be matched on this one.</p>
+            ) : (
+              <ul className="flex flex-col gap-2 text-sm text-foreground">
+                {result.people.map((p, i) => (
+                  <li key={i}>
+                    <span className="font-semibold capitalize">{p.role}:</span> {p.firstName || "(first names not read)"}{" "}
+                    {p.lastName || "(surname not read)"} · {p.idNumber || "no ID number"}
+                    {p.dateOfBirth ? ` · born ${p.dateOfBirth}` : ""}
+                    {p.sex ? ` · ${p.sex.toLowerCase()}` : ""}
+                  </li>
+                ))}
+              </ul>
+            )}
+          </Card>
+
+          <Card as="div" className="p-5">
+            <h2 className="font-display mb-3 text-sm font-semibold text-foreground">Individual fields found</h2>
             <dl className="grid gap-x-4 gap-y-2 text-sm sm:grid-cols-[max-content_1fr]">
               {result.barcode?.parsed && (
                 <>

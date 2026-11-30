@@ -141,9 +141,10 @@ check digit), never guessed: anything unsure is left blank.
    photo, show what would be filled in. Nothing uploaded or saved. Dylan
    tries it on real copies; steps 1-2 only go ahead if results are good.
 1. **Smart ID barcode scan** on the child/parent forms (exact when the
-   copy is sharp enough).
+   copy is sharp enough). — **shipped 30 Nov 2026**, inside step 2's button.
 2. **"Scan document" for birth certificates and green ID books**, filling
-   the child and guardian fields as suggestions to confirm.
+   the child and guardian fields as suggestions to confirm. — **shipped
+   30 Nov 2026** (child profile + parent online form).
 
 Still parked: AI reading of handwritten enrolment forms (per-scan API
 cost, and children's data sent to a third party -- needs a POPIA check

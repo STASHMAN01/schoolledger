@@ -1,0 +1,60 @@
+// Photo -> text lines (+ any barcode), all on the device. Shared by the
+// "Scan document" button and the /platform/ocr-test page.
+import { loadScanner } from "@/lib/ocr/assets";
+
+// Long side in pixels. Phone photos are ~4000px; this keeps reading quick
+// while staying sharp enough for small print.
+const MAX_SIDE = 2000;
+
+export type ReadLine = { text: string; confidence: number };
+
+export async function photoToCanvas(file: Blob): Promise<HTMLCanvasElement> {
+  const url = URL.createObjectURL(file);
+  try {
+    const img = new Image();
+    img.src = url;
+    await img.decode();
+    const scale = Math.min(1, MAX_SIDE / Math.max(img.naturalWidth, img.naturalHeight));
+    const canvas = document.createElement("canvas");
+    canvas.width = Math.round(img.naturalWidth * scale);
+    canvas.height = Math.round(img.naturalHeight * scale);
+    canvas.getContext("2d", { willReadFrequently: true })!.drawImage(img, 0, 0, canvas.width, canvas.height);
+    return canvas;
+  } finally {
+    URL.revokeObjectURL(url);
+  }
+}
+
+/** The smart ID card's PDF417 (or an ID book's Code 39) barcode text, if any. */
+export async function readBarcode(canvas: HTMLCanvasElement): Promise<string | null> {
+  const zx = await import("@zxing/library");
+  const { width, height } = canvas;
+  const data = canvas.getContext("2d", { willReadFrequently: true })!.getImageData(0, 0, width, height).data;
+  const lum = new Uint8ClampedArray(width * height);
+  for (let i = 0, p = 0; p < lum.length; i += 4, p++) {
+    lum[p] = (data[i] * 299 + data[i + 1] * 587 + data[i + 2] * 114) / 1000;
+  }
+  const reader = new zx.MultiFormatReader();
+  const hints = new Map();
+  hints.set(zx.DecodeHintType.POSSIBLE_FORMATS, [zx.BarcodeFormat.PDF_417, zx.BarcodeFormat.CODE_39]);
+  hints.set(zx.DecodeHintType.TRY_HARDER, true);
+  reader.setHints(hints);
+  try {
+    const source = new zx.RGBLuminanceSource(lum, width, height, width, height, 0, 0);
+    return reader.decode(new zx.BinaryBitmap(new zx.HybridBinarizer(source))).getText();
+  } catch {
+    return null; // no barcode found
+  }
+}
+
+/** Every line of text on the photo, top to bottom. */
+export async function readText(canvas: HTMLCanvasElement): Promise<ReadLine[]> {
+  const scanner = await loadScanner();
+  const ocr = await scanner.recognize(canvas);
+  return ocr.lines
+    .map((items) => ({
+      text: items.map((i) => i.text).join(" ").trim(),
+      confidence: items.length ? items.reduce((s, i) => s + i.confidence, 0) / items.length : 0,
+    }))
+    .filter((l) => l.text);
+}

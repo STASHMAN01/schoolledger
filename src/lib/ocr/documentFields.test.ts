@@ -1,5 +1,5 @@
 import { describe, expect, it } from "vitest";
-import { findSaIdNumbers, labelledFields, parseSmartIdBarcode, titleCase } from "./documentFields";
+import { findSaIdNumbers, labelledFields, parseScannedDocument, parseSmartIdBarcode, titleCase } from "./documentFields";
 
 // Made-up people and numbers only (POPIA). makeId builds a valid SA ID
 // from a date and sequence by adding the Luhn check digit.
@@ -84,5 +84,67 @@ describe("titleCase", () => {
   it("capitalises each name part", () => {
     expect(titleCase("VAN DER MERWE")).toBe("Van Der Merwe");
     expect(titleCase("o'brien-smith")).toBe("O'Brien-Smith");
+  });
+});
+
+describe("parseScannedDocument", () => {
+  const today = new Date("2026-11-30T10:00:00Z");
+
+  it("splits a birth certificate into child, mother and father", () => {
+    const people = parseScannedDocument(
+      [
+        "REPUBLIC OF SOUTH AFRICA",
+        "BIRTH CERTIFICATE",
+        `Identity number / Identiteitsnommer ${child}`,
+        "Surname / Van",
+        "TESTER",
+        "Forenames / Voorname",
+        "LERATO GRACE",
+        "Date of birth 2022-03-14",
+        "MOTHER / MOEDER",
+        "Surname / Van: SAMPLE",
+        "Forenames / Voorname: JANE",
+        `Identity number ${mum}`,
+        "FATHER / VADER",
+        "Surname TESTER",
+        "Forenames JOHN PETER",
+        `Identity number ${dad}`,
+      ],
+      null,
+      today
+    );
+    expect(people).toEqual([
+      { role: "child", firstName: "Lerato Grace", lastName: "Tester", idNumber: child, dateOfBirth: "2022-03-14", sex: "FEMALE" },
+      { role: "mother", firstName: "Jane", lastName: "Sample", idNumber: mum, dateOfBirth: "1990-01-01", sex: "FEMALE" },
+      { role: "father", firstName: "John Peter", lastName: "Tester", idNumber: dad, dateOfBirth: "1988-09-21", sex: "MALE" },
+    ]);
+  });
+
+  it("handles labels like \"Mother's surname\"", () => {
+    const people = parseScannedDocument(["Mother's surname: SAMPLE", "Mother's forenames: JANE"], null, today);
+    expect(people).toEqual([{ role: "mother", firstName: "Jane", lastName: "Sample", idNumber: "", dateOfBirth: "", sex: "" }]);
+  });
+
+  it("places ID numbers by age and sex when there are no headings", () => {
+    const people = parseScannedDocument([`${dad}`, `${child}`, `${mum}`], null, today);
+    expect(people.map((p) => [p.role, p.idNumber])).toEqual([
+      ["child", child],
+      ["mother", mum],
+      ["father", dad],
+    ]);
+  });
+
+  it("reads a parent's ID book as that parent", () => {
+    const people = parseScannedDocument(["Surname", "SAMPLE", "Forenames", "JANE", mum], null, today);
+    expect(people).toEqual([{ role: "mother", firstName: "Jane", lastName: "Sample", idNumber: mum, dateOfBirth: "1990-01-01", sex: "FEMALE" }]);
+  });
+
+  it("prefers the smart ID barcode", () => {
+    const people = parseScannedDocument(["blurry text"], `TESTER|JOHN|M|RSA|${dad}|21 SEP 1988|RSA|CITIZEN`, today);
+    expect(people).toEqual([{ role: "father", firstName: "John", lastName: "Tester", idNumber: dad, dateOfBirth: "1988-09-21", sex: "MALE" }]);
+  });
+
+  it("returns nothing when nothing matched", () => {
+    expect(parseScannedDocument(["hello", "world"], null, today)).toEqual([]);
   });
 });

@@ -22,6 +22,9 @@ import { ImageUploadField } from "@/components/ImageUploadField";
 import { Logo } from "@/components/Logo";
 import { FormDocumentSlot } from "@/components/FormDocumentSlot";
 import type { MissingDocument } from "@/lib/documents";
+import { DocumentScanner } from "@/components/DocumentScanner";
+import type { ScannedPerson } from "@/lib/ocr/documentFields";
+import { isGenericRelationship } from "@/lib/saId";
 
 type RequiredDoc = { type: string; label: string; hint: string; perGuardian: boolean };
 type Uploaded = { id: string; fileName: string };
@@ -122,6 +125,52 @@ export function ParentForm({ apiPath, isNewApplicant }: { apiPath: string; isNew
   // What to call the child in labels: the name the parent typed (new
   // family) or the existing child's first name (update link).
   const childName = isNewApplicant ? firstName.trim() || "your child" : childFirstName;
+
+  // "Scan document": the parent photographs the birth certificate / IDs and
+  // the names and ID numbers fill in (read on their phone; they still check
+  // and submit the form as usual, and staff still review it).
+  const [scanNote, setScanNote] = useState<string | null>(null);
+  function applyScan(people: ScannedPerson[]) {
+    const kid = people.find((p) => p.role === "child");
+    if (kid) {
+      if (isNewApplicant) {
+        if (kid.firstName) setFirstName(kid.firstName);
+        if (kid.lastName) setLastName(kid.lastName);
+      }
+      if (kid.idNumber) setChildIdNumber(kid.idNumber);
+      if (kid.dateOfBirth) setDateOfBirth(kid.dateOfBirth);
+      if (kid.sex) setGender(kid.sex);
+    }
+    const parents = people.filter((p) => p.role !== "child");
+    if (parents.length > 0) {
+      setGuardians((prev) => {
+        const list = [...prev];
+        const taken = new Set<number>();
+        for (const p of parents) {
+          const rel = p.role === "mother" ? "Mother" : p.role === "father" ? "Father" : "";
+          const isEmpty = (g: GuardianDraft) => !g.firstName.trim() && !g.lastName.trim() && !g.idNumber.trim();
+          let i = list.findIndex((g, j) => !taken.has(j) && rel !== "" && g.relationship.trim().toLowerCase() === rel.toLowerCase());
+          if (i < 0) i = list.findIndex((g, j) => !taken.has(j) && isGenericRelationship(g.relationship) && isEmpty(g));
+          if (i < 0) {
+            if (list.length >= 6) continue;
+            list.push(blankGuardian());
+            i = list.length - 1;
+          }
+          taken.add(i);
+          const g = list[i];
+          list[i] = {
+            ...g,
+            ...(p.firstName ? { firstName: p.firstName } : {}),
+            ...(p.lastName ? { lastName: p.lastName } : {}),
+            ...(p.idNumber ? { idNumber: p.idNumber } : {}),
+            ...(rel && isGenericRelationship(g.relationship) ? { relationship: rel } : {}),
+          };
+        }
+        return list;
+      });
+    }
+    setScanNote("Filled in from your photo. Please check everything, then add what's still empty.");
+  }
 
   function updateGuardian(index: number, patch: Partial<GuardianDraft>) {
     setGuardians((prev) => prev.map((g, i) => (i === index ? { ...g, ...patch } : g)));
@@ -353,6 +402,21 @@ export function ParentForm({ apiPath, isNewApplicant }: { apiPath: string; isNew
               {childName}&apos;s record, and is processed only on {organizationName}&apos;s
               instructions.
             </p>
+
+            <Card as="div" className="flex flex-col gap-3 p-4">
+              <p className="text-sm text-foreground">
+                <span className="font-semibold">Save time:</span> take a photo of {childName}&apos;s birth certificate
+                (a copy is fine) and the names and ID numbers fill in for you. You can do the same with each
+                parent&apos;s ID.
+              </p>
+              <div>
+                <DocumentScanner onApply={applyScan} buttonLabel="Scan a document" size="md" />
+              </div>
+              <p className="text-xs text-muted-foreground">
+                The photo is read on your phone and isn&apos;t sent anywhere by this step.
+              </p>
+              {scanNote && <p className="text-sm text-success">{scanNote}</p>}
+            </Card>
 
             <div className="flex flex-col gap-4">
               <h2 className="font-display text-sm font-semibold text-foreground">Child</h2>
