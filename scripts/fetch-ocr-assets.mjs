@@ -25,13 +25,13 @@ const VERSION = "v1";
 const root = join(dirname(fileURLToPath(import.meta.url)), "..");
 const outDir = join(root, "public", "ocr", VERSION);
 const REPO = "snowfluke/ppu-paddle-ocr-models";
-// null = not pinned yet: the build log prints what to pin.
-const REVISION = null;
+// Pinned 30 Nov 2026 from the first Vercel build (null = print what to pin).
+const REVISION = "3cbb26882389013ed863b66a78e52376b5ff0f0a";
 
 const MODELS = [
-  { remote: "detection/PP-OCRv5_mobile_det_infer.ort", local: "det.ort", sha256: null },
-  { remote: "recognition/multi/en/v5/en_PP-OCRv5_mobile_rec_infer.ort", local: "rec.ort", sha256: null },
-  { remote: "recognition/multi/en/v5/ppocrv5_en_dict.txt", local: "dict.txt", sha256: null },
+  { remote: "detection/PP-OCRv5_mobile_det_infer.ort", local: "det.ort", sha256: "30acfc4e21f2a23669d01a75aaeb92190f96874613108a0f7086bed264420abc" },
+  { remote: "recognition/multi/en/v5/en_PP-OCRv5_mobile_rec_infer.ort", local: "rec.ort", sha256: "74ff9e508379375b5149a3c7764221fa9ba7680b7e2f2e458f26b7c7993a89b0" },
+  { remote: "recognition/multi/en/v5/ppocrv5_en_dict.txt", local: "dict.txt", sha256: "c60d46e9e01d500ed6388fe8681051eac9cf6692e0d57238315be171927a0a1b" },
 ];
 
 const RUNTIME = ["ort-wasm-simd-threaded.wasm", "ort-wasm-simd-threaded.mjs"];
