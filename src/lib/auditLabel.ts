@@ -72,6 +72,8 @@ export function describeAuditAction(row: AuditRow): string {
       return `added ${m.childFirstName ?? "a child"}'s ${String(m.document ?? "document").toLowerCase()}`;
     case "child.document.removed":
       return `removed ${m.childFirstName ?? "a child"}'s ${String(m.document ?? "document").toLowerCase()}`;
+    case "child.document.linked":
+      return `linked ${m.childFirstName ?? "a child"}'s ${String(m.document ?? "document").toLowerCase()} to ${m.guardian ?? "a parent"}`;
     case "child.document.parentUploaded":
       return `a parent uploaded ${m.childFirstName ?? "a child"}'s ${String(m.document ?? "document").toLowerCase()}`;
     case "documents.requirementsUpdated":

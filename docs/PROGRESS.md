@@ -1256,3 +1256,11 @@ Dylan: on Missing documents, a "Bulk upload documents" button; select a class, u
 - Matching and fill rules in `src/lib/ocr/bulkMatch.ts` (tests, made-up data): surname + first name each count, a one-letter misread allowed; the last 4 digits of a child ID already on file count extra; a page needs surname and first name (or ID digits + a name) to match on its own, each child once, strongest first.
 - PDF pages are rendered with `pdfjs-dist` 6.4.299 (exact pin); its worker is copied by `scripts/fetch-ocr-assets.mjs` to `/ocr/v1/pdf.worker-<version>.min.mjs` (served by Crechely, cached). Checked in Chromium: a 2-page PDF renders to two 2000px pages. Shared reading code in `readDocument.ts`: `readPeople` (with the turn-around retry, now also used by `DocumentScanner`), `pdfPages`, `canvasToDocumentDataUrl`.
 - Not tested end-to-end before shipping (no model or login in the build sandbox). Everything runs on the device, so a long PDF on an old phone will be slow; a laptop is quicker for a whole class.
+
+## Link an unlinked parent ID to a parent (30 Nov 2026)
+
+Dylan: a parent uploaded their ID, then the guardians were added from the birth certificate, so the ID showed under "Parent/guardian ID — not linked to a parent" while each new guardian showed "Missing". He wanted it linked with one tap, matched by name/surname. No schema change.
+
+- On the child's Documents card, each unlinked parent ID has "Link to a parent" (`src/components/LinkIdToParent.tsx`). It reads the ID on the device and suggests whose it is: the last 4 digits of a guardian's ID number, else name, else surname (`matchScore`); no suggestion when two parents tie. "Link to <name>" confirms; "Or choose" picks by hand (parents still missing an ID listed first; used directly for PDFs or when nothing can be read). If that parent has no ID number yet, the one read is filled in.
+- New `PATCH /api/organizations/[org]/children/[child]/documents/[document]` `{ guardianId }`: MANAGE_CHILDREN, GUARDIAN_ID documents only, the guardian must belong to the same child; audit `child.document.linked` ("linked X's parent/guardian ID to <name>").
+- Checked in a browser: the panel, the by-hand path and the PATCH request.

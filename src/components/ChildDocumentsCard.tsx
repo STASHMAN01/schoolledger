@@ -10,6 +10,7 @@ import { DocumentUploadButton } from "@/components/DocumentUploadButton";
 import { ParentDocumentsLink } from "@/components/ParentDocumentsLink";
 import { DOCUMENT_TYPES, type MissingDocument } from "@/lib/documents";
 import { DocumentScanner } from "@/components/DocumentScanner";
+import { LinkIdToParent } from "@/components/LinkIdToParent";
 import type { ScannedPerson } from "@/lib/ocr/documentFields";
 
 // Documents whose details can be read into the profile ("Read details").
@@ -24,7 +25,7 @@ type Doc = {
   source: string;
   createdAt: string;
 };
-type GuardianLite = { id: string; firstName: string; lastName: string };
+type GuardianLite = { id: string; firstName: string; lastName: string; idNumber?: string | null };
 
 type Row = { key: string; type: string; label: string; hint: string; guardianId: string | null; required: boolean };
 
@@ -171,7 +172,7 @@ export function ChildDocumentsCard({
           </p>
           {onFile.length === 0 && <p className="text-xs text-muted-foreground">{row.hint}</p>}
           {onFile.map((d) => (
-            <p key={d.id} className="mt-1 flex flex-wrap items-center gap-x-3 text-xs text-muted-foreground">
+            <div key={d.id} className="mt-1 flex flex-wrap items-center gap-x-3 text-xs text-muted-foreground">
               <a href={`${base}/documents/${d.id}`} target="_blank" rel="noopener" className="text-brand underline">
                 View {d.contentType === "application/pdf" ? "PDF" : "photo"}
               </a>
@@ -196,7 +197,20 @@ export function ChildDocumentsCard({
                   Remove
                 </button>
               )}
-            </p>
+              {canManage && row.guardianId === "unlinked" && d.type === "GUARDIAN_ID" && (
+                <LinkIdToParent
+                  base={base}
+                  childId={childId}
+                  documentId={d.id}
+                  isPdf={d.contentType === "application/pdf"}
+                  guardians={guardians.map((g) => ({
+                    ...g,
+                    hasIdDocument: (docs ?? []).some((x) => x.type === "GUARDIAN_ID" && x.guardianId === g.id),
+                  }))}
+                  onLinked={load}
+                />
+              )}
+            </div>
           ))}
         </div>
         {canManage && row.guardianId !== "unlinked" && (
