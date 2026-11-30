@@ -22,7 +22,7 @@ import { ImageUploadField } from "@/components/ImageUploadField";
 import { Logo } from "@/components/Logo";
 import { FormDocumentSlot } from "@/components/FormDocumentSlot";
 import type { MissingDocument } from "@/lib/documents";
-import { DocumentScanner } from "@/components/DocumentScanner";
+import { DocumentScanner, type ScannedPhoto } from "@/components/DocumentScanner";
 import type { ScannedPerson } from "@/lib/ocr/documentFields";
 import { isGenericRelationship } from "@/lib/saId";
 
@@ -130,7 +130,7 @@ export function ParentForm({ apiPath, isNewApplicant }: { apiPath: string; isNew
   // the names and ID numbers fill in (read on their phone; they still check
   // and submit the form as usual, and staff still review it).
   const [scanNote, setScanNote] = useState<string | null>(null);
-  function applyScan(people: ScannedPerson[]) {
+  async function applyScan(people: ScannedPerson[], photo: ScannedPhoto | null) {
     const kid = people.find((p) => p.role === "child");
     if (kid) {
       if (isNewApplicant) {
@@ -141,35 +141,57 @@ export function ParentForm({ apiPath, isNewApplicant }: { apiPath: string; isNew
       if (kid.dateOfBirth) setDateOfBirth(kid.dateOfBirth);
       if (kid.sex) setGender(kid.sex);
     }
-    const parents = people.filter((p) => p.role !== "child");
-    if (parents.length > 0) {
-      setGuardians((prev) => {
-        const list = [...prev];
-        const taken = new Set<number>();
-        for (const p of parents) {
-          const rel = p.role === "mother" ? "Mother" : p.role === "father" ? "Father" : "";
-          const isEmpty = (g: GuardianDraft) => !g.firstName.trim() && !g.lastName.trim() && !g.idNumber.trim();
-          let i = list.findIndex((g, j) => !taken.has(j) && rel !== "" && g.relationship.trim().toLowerCase() === rel.toLowerCase());
-          if (i < 0) i = list.findIndex((g, j) => !taken.has(j) && isGenericRelationship(g.relationship) && isEmpty(g));
-          if (i < 0) {
-            if (list.length >= 6) continue;
-            list.push(blankGuardian());
-            i = list.length - 1;
-          }
-          taken.add(i);
-          const g = list[i];
-          list[i] = {
-            ...g,
-            ...(p.firstName ? { firstName: p.firstName } : {}),
-            ...(p.lastName ? { lastName: p.lastName } : {}),
-            ...(p.idNumber ? { idNumber: p.idNumber } : {}),
-            ...(rel && isGenericRelationship(g.relationship) ? { relationship: rel } : {}),
-          };
-        }
-        return list;
-      });
+    const list = [...guardians];
+    const indexByRole = new Map<string, number>();
+    const taken = new Set<number>();
+    const isEmpty = (g: GuardianDraft) => !g.firstName.trim() && !g.lastName.trim() && !g.idNumber.trim();
+    for (const p of people.filter((x) => x.role !== "child")) {
+      const rel = p.role === "mother" ? "Mother" : p.role === "father" ? "Father" : "";
+      let i = list.findIndex((g, j) => !taken.has(j) && rel !== "" && g.relationship.trim().toLowerCase() === rel.toLowerCase());
+      if (i < 0) i = list.findIndex((g, j) => !taken.has(j) && isGenericRelationship(g.relationship) && isEmpty(g));
+      if (i < 0) {
+        if (list.length >= 6) continue;
+        list.push(blankGuardian());
+        i = list.length - 1;
+      }
+      taken.add(i);
+      indexByRole.set(p.role, i);
+      const g = list[i];
+      list[i] = {
+        ...g,
+        ...(p.firstName ? { firstName: p.firstName } : {}),
+        ...(p.lastName ? { lastName: p.lastName } : {}),
+        ...(p.idNumber ? { idNumber: p.idNumber } : {}),
+        ...(rel && isGenericRelationship(g.relationship) ? { relationship: rel } : {}),
+      };
     }
-    setScanNote("Filled in from your photo. Please check everything, then add what's still empty.");
+    setGuardians(list);
+
+    const notes: string[] = [];
+    if (people.length > 0) notes.push("Filled in from your photo. Please check everything, then add what's still empty.");
+    if (photo) {
+      // Keep the photo as the document too: it fills the matching upload
+      // below (a parent's ID goes with that parent). Any photo already in
+      // that slot is kept as well, not replaced.
+      let guardianIndex: number | undefined;
+      if (photo.type === "GUARDIAN_ID") {
+        guardianIndex =
+          (photo.role ? indexByRole.get(photo.role) : undefined) ??
+          (photo.role ? list.findIndex((g) => g.relationship.trim().toLowerCase() === photo.role) : -1);
+        if (guardianIndex === undefined || guardianIndex < 0) guardianIndex = list.length === 1 ? 0 : undefined;
+      }
+      const key = slotKey(photo.type, guardianIndex);
+      setUploads((prev) => {
+        if (!prev[key]) return prev;
+        // Same "type:guardianIndex" shape, so removing a parent still drops that parent's photos.
+        const next = { ...prev, [`${photo.type}-kept-${Date.now()}:${guardianIndex ?? ""}`]: prev[key] };
+        delete next[key];
+        return next;
+      });
+      const problem = await uploadDocument({ key, type: photo.type, guardianIndex }, { dataUrl: photo.dataUrl, fileName: photo.fileName });
+      notes.push(problem ? `The photo couldn't be added to your documents: ${problem}` : "The photo was added to your documents below.");
+    }
+    setScanNote(notes.join(" "));
   }
 
   function updateGuardian(index: number, patch: Partial<GuardianDraft>) {
@@ -303,7 +325,9 @@ export function ParentForm({ apiPath, isNewApplicant }: { apiPath: string; isNew
         photoImage: photoConsentGiven ? g.photoImage || undefined : undefined,
       })),
       uploadKey,
-      documentIds: docSlots.map((s) => uploads[s.key]?.id).filter((id): id is string => Boolean(id)),
+      // Every upload on this form, including scanned photos that aren't one
+      // of the listed documents and earlier photos kept alongside a newer one.
+      documentIds: [...new Set(Object.values(uploads).map((u) => u.id))].slice(0, 20),
     };
 
     setSubmitting(true);
@@ -410,10 +434,14 @@ export function ParentForm({ apiPath, isNewApplicant }: { apiPath: string; isNew
                 parent&apos;s ID.
               </p>
               <div>
-                <DocumentScanner onApply={applyScan} buttonLabel="Scan a document" size="md" />
+                <DocumentScanner
+                  onApply={(people, photo) => void applyScan(people, photo)}
+                  buttonLabel="Scan a document"
+                  size="md"
+                />
               </div>
               <p className="text-xs text-muted-foreground">
-                The photo is read on your phone and isn&apos;t sent anywhere by this step.
+                The photo is read on your phone, then added to your documents for {organizationName}.
               </p>
               {scanNote && <p className="text-sm text-success">{scanNote}</p>}
             </Card>

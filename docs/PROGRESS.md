@@ -1214,3 +1214,11 @@ Dylan, after testing a birth certificate on the scan test page: build the button
 - Photo reading code moved to `src/lib/ocr/readDocument.ts` (shared with the test page, which now also shows "What Scan document would fill in").
 - Not tested end-to-end in the build sandbox (model download blocked there); the button, dialog and error path were checked in a browser, the matching rules by tests. Real layouts may need rule tweaks: the test page shows what each document produces.
 - Not done: keeping the scanned photo as the child's document (the existing document upload still does that separately).
+
+## Scanned photos are kept as the child's documents (30 Nov 2026)
+
+Dylan: "The whole point of scanning is to do both": keep every photo as an online backup of the documents (children may come back years later, e.g. for aftercare) AND fill in the form. No schema change; uses the existing ChildDocument storage (each upload is a new row, nothing is replaced).
+
+- `DocumentScanner` now hands back the photo too (JPEG, up to 2400px, under 2.5 MB; `documentPhotoDataUrl` in `src/lib/ocr/readDocument.ts`) with a "Keep this photo as" choice: any document type (guessed: a child on it = birth certificate, one adult = that parent's ID, with "whose ID" mother/father/other) or "Don't keep the photo". If no text could be read, the photo can still be kept ("Keep the photo").
+- Child profile (Edit details): scanned photos are listed as "Photos to keep (saved with your changes)", each removable, and uploaded on Save after the guardians are saved, so a parent's ID is linked to the right guardian (the one the scan filled, else the one marked Mother/Father, else the only one). Saved ones leave the list, so a retry doesn't duplicate. The profile's Documents list reloads after saving.
+- Parent online form: the photo is uploaded straight away (as the form's other uploads are) and fills the matching document slot, linked to the right parent by position; a photo already in that slot is kept too, not replaced. Submissions now send every upload on the form (`documentIds` from all uploads, max 20), not just the listed slots.

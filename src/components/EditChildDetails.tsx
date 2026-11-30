@@ -9,14 +9,15 @@
 // the server says how many unpaid monthly charges would be repriced,
 // cancelled or brought back (lib/billing/planAdjust.ts), and nothing is
 // saved until the person confirms. Paid and part-paid months never change.
-import { useState } from "react";
+import { useRef, useState } from "react";
 import { Button, Card, Input, Label, Select } from "@/components/ui";
 import { formatCents } from "@/lib/formatMoney";
 import { SaIdHint } from "@/components/SaIdHint";
 import { pickBillingGuardianId } from "@/lib/billingContact";
 import { isGenericRelationship, parseSaId, relationshipForGender } from "@/lib/saId";
-import { DocumentScanner } from "@/components/DocumentScanner";
+import { DocumentScanner, type ScannedPhoto } from "@/components/DocumentScanner";
 import type { ScannedPerson } from "@/lib/ocr/documentFields";
+import { documentLabel } from "@/lib/documents";
 
 // Parents/guardians on file (Centre profile only). With these, Edit details
 // also edits the parents' basics (Dylan, 30 Nov 2026: children were added
@@ -189,7 +190,14 @@ export function EditChildDetails({
   // with the same relationship, else one still listed generically
   // ("Parent"), else a new row.
   const [scanNote, setScanNote] = useState<string | null>(null);
-  function applyScan(people: ScannedPerson[]) {
+  // Scanned photos to keep as the child's documents, uploaded on Save
+  // (after the guardians, so a parent's ID can be linked to them).
+  const [pendingDocs, setPendingDocs] = useState<{ key: string; photo: ScannedPhoto; guardianKey?: string }[]>([]);
+  // Ids of guardians created during this save, by form row key.
+  const createdIds = useRef(new Map<string, string>());
+
+  /** fresh: the form was just (re)opened, so start from what's on file. */
+  function applyScan(people: ScannedPerson[], photo: ScannedPhoto | null, fresh = false) {
     const kid = people.find((p) => p.role === "child");
     if (kid) {
       setF((prev) => ({
@@ -199,34 +207,74 @@ export function EditChildDetails({
         ...(kid.idNumber ? { childIdNumber: kid.idNumber } : {}),
       }));
     }
-    const parents = people.filter((p) => p.role !== "child");
-    if (parents.length > 0) {
-      setGuardians((prev) => {
-        const list = [...prev];
-        const taken = new Set<string>();
-        for (const p of parents) {
-          const rel = p.role === "mother" ? "Mother" : p.role === "father" ? "Father" : "";
-          let row =
-            list.find((g) => !taken.has(g.key) && rel && g.relationship.trim().toLowerCase() === rel.toLowerCase()) ??
-            list.find((g) => !taken.has(g.key) && isGenericRelationship(g.relationship));
-          if (!row) {
-            row = guardianForm();
-            list.push(row);
-          }
-          taken.add(row.key);
-          const i = list.indexOf(row);
-          list[i] = {
-            ...row,
-            ...(p.firstName ? { firstName: p.firstName } : {}),
-            ...(p.lastName ? { lastName: p.lastName } : {}),
-            ...(p.idNumber ? { idNumber: p.idNumber } : {}),
-            ...(rel && isGenericRelationship(row.relationship) ? { relationship: rel, relAuto: true } : {}),
-          };
-        }
-        return list;
-      });
+    const list = [...(fresh ? initialGuardians() : guardians)];
+    const keyByRole = new Map<string, string>();
+    const taken = new Set<string>();
+    for (const p of people.filter((x) => x.role !== "child")) {
+      const rel = p.role === "mother" ? "Mother" : p.role === "father" ? "Father" : "";
+      let row =
+        list.find((g) => !taken.has(g.key) && rel && g.relationship.trim().toLowerCase() === rel.toLowerCase()) ??
+        list.find((g) => !taken.has(g.key) && isGenericRelationship(g.relationship));
+      if (!row) {
+        row = guardianForm();
+        list.push(row);
+      }
+      taken.add(row.key);
+      keyByRole.set(p.role, row.key);
+      list[list.indexOf(row)] = {
+        ...row,
+        ...(p.firstName ? { firstName: p.firstName } : {}),
+        ...(p.lastName ? { lastName: p.lastName } : {}),
+        ...(p.idNumber ? { idNumber: p.idNumber } : {}),
+        ...(rel && isGenericRelationship(row.relationship) ? { relationship: rel, relAuto: true } : {}),
+      };
     }
-    setScanNote("Filled in from the scan. Check the details below, then Save changes.");
+    // A parent's ID photo goes with that parent: the one just scanned, else
+    // the guardian already marked Mother/Father.
+    let guardianKey: string | undefined;
+    if (photo?.role) {
+      guardianKey =
+        keyByRole.get(photo.role) ??
+        list.find((g) => g.relationship.trim().toLowerCase() === photo.role)?.key ??
+        (list.length === 1 ? list[0].key : undefined);
+    }
+    setGuardians(list);
+    if (photo) {
+      setPendingDocs((prev) => (fresh ? [] : prev).concat({ key: `${Date.now()}-${Math.random()}`, photo, guardianKey }));
+    } else if (fresh) {
+      setPendingDocs([]);
+    }
+    setScanNote(
+      people.length > 0
+        ? "Filled in from the scan. Check the details below, then Save changes."
+        : "The photo will be kept when you Save changes."
+    );
+  }
+
+  /** Uploads the scanned photos; returns notes. Each one leaves the list once saved. */
+  async function uploadPendingDocs(): Promise<string[]> {
+    const notes: string[] = [];
+    for (const doc of pendingDocs) {
+      const row = doc.guardianKey ? guardians.find((g) => g.key === doc.guardianKey) : undefined;
+      const guardianId = row ? (row.id ?? createdIds.current.get(row.key)) : undefined;
+      const res = await fetch(`/api/organizations/${organizationId}/children/${child.id}/documents`, {
+        method: "POST",
+        headers: { "Content-Type": "application/json" },
+        body: JSON.stringify({
+          type: doc.photo.type,
+          guardianId: doc.photo.type === "GUARDIAN_ID" ? guardianId : undefined,
+          fileName: doc.photo.fileName,
+          file: doc.photo.dataUrl,
+        }),
+      }).catch(() => null);
+      if (!res || !res.ok) {
+        const data = res ? await res.json().catch(() => ({})) : {};
+        throw new Error(`The ${documentLabel(doc.photo.type).toLowerCase()} photo wasn't saved: ${data.error ?? "please try again."}`);
+      }
+      setPendingDocs((prev) => prev.filter((d) => d.key !== doc.key));
+      notes.push(`${documentLabel(doc.photo.type)}${row ? ` (${`${row.firstName} ${row.lastName}`.trim()})` : ""} saved to the child's documents.`);
+    }
+    return notes;
   }
 
   /** Saves the parents/guardians; returns any notes for the page. */
@@ -251,6 +299,7 @@ export function EditChildDetails({
       // Saved: a retry after a later failure must not add this one twice.
       if (!g.id && data.guardian?.id) {
         setGuardian(g.key, { id: data.guardian.id });
+        createdIds.current.set(g.key, data.guardian.id);
         // The child's very first parent becomes the fees & reminders contact.
         if (noGuardiansYet && g === guardians[0]) {
           const r = await fetch(`${base}/${data.guardian.id}/billing-contact`, { method: "POST" });
@@ -291,6 +340,8 @@ export function EditChildDetails({
     setF(initial(child));
     setGuardians(initialGuardians());
     setScanNote(null);
+    setPendingDocs([]);
+    createdIds.current.clear();
     setError(null);
     setPreview(null);
     setOpen(true);
@@ -378,14 +429,14 @@ export function EditChildDetails({
       setError(gChanges);
       return;
     }
-    if (Object.keys(patch).length === 0 && gChanges.length === 0) {
+    if (Object.keys(patch).length === 0 && gChanges.length === 0 && pendingDocs.length === 0) {
       setOpen(false);
       return;
     }
     setSaving(true);
     try {
       if (Object.keys(patch).length === 0) {
-        const notes = await saveGuardians(gChanges);
+        const notes = [...(await saveGuardians(gChanges)), ...(await uploadPendingDocs())];
         setOpen(false);
         onSaved(notes);
         return;
@@ -414,7 +465,7 @@ export function EditChildDetails({
     const gChanges = guardianChanges();
     const notes = typeof gChanges === "string" ? [] : await saveGuardians(gChanges);
     const saved = await send(patch, false);
-    return [...notes, ...(saved.idNotes ?? [])];
+    return [...notes, ...(saved.idNotes ?? []), ...(await uploadPendingDocs())];
   }
 
   async function confirmSave() {
@@ -441,9 +492,9 @@ export function EditChildDetails({
         </Button>
         {editsGuardians && (
           <DocumentScanner
-            onApply={(people) => {
+            onApply={(people, photo) => {
               void openForm(); // resets the form synchronously, then the scan fills it
-              applyScan(people);
+              applyScan(people, photo, true);
             }}
           />
         )}
@@ -510,11 +561,37 @@ export function EditChildDetails({
 
           {editsGuardians && (
             <div className="flex flex-wrap items-center gap-3 rounded-lg border border-border p-3 text-sm text-muted-foreground">
-              <DocumentScanner onApply={applyScan} />
+              <DocumentScanner onApply={(people, photo) => applyScan(people, photo)} />
               <span>Photograph a birth certificate or ID to fill in the names and ID numbers.</span>
             </div>
           )}
           {scanNote && <p className="rounded-lg border border-success/30 bg-success/5 p-3 text-sm text-success">{scanNote}</p>}
+          {pendingDocs.length > 0 && (
+            <div className="rounded-lg border border-border p-3 text-sm">
+              <p className="font-medium text-foreground">Photos to keep (saved with your changes)</p>
+              <ul className="mt-1 flex flex-col gap-1">
+                {pendingDocs.map((d) => {
+                  const row = d.guardianKey ? guardians.find((g) => g.key === d.guardianKey) : undefined;
+                  const who = row ? `${row.firstName} ${row.lastName}`.trim() || "parent/guardian" : "";
+                  return (
+                    <li key={d.key} className="flex items-center justify-between gap-2 text-muted-foreground">
+                      <span>
+                        {documentLabel(d.photo.type)}
+                        {who ? ` — ${who}` : ""}
+                      </span>
+                      <button
+                        type="button"
+                        className="min-h-11 px-2 text-sm underline"
+                        onClick={() => setPendingDocs((prev) => prev.filter((x) => x.key !== d.key))}
+                      >
+                        Don&apos;t keep
+                      </button>
+                    </li>
+                  );
+                })}
+              </ul>
+            </div>
+          )}
 
           <div className="grid gap-3 sm:grid-cols-2">
             <Field label="First name" id="ed-first">

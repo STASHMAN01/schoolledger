@@ -58,3 +58,34 @@ export async function readText(canvas: HTMLCanvasElement): Promise<ReadLine[]> {
     }))
     .filter((l) => l.text);
 }
+
+// Big enough to read the small print later, small enough for the
+// documents API (MAX_DOCUMENT_DATA_URL_CHARS, 3,000,000).
+const KEEP_LIMIT_CHARS = 2_500_000;
+
+/** The photo as a JPEG data: URL to keep on file as the document itself. */
+export async function documentPhotoDataUrl(file: Blob): Promise<string> {
+  const url = URL.createObjectURL(file);
+  try {
+    const img = new Image();
+    img.src = url;
+    await img.decode();
+    for (const side of [2400, 2000, 1600, 1300]) {
+      const scale = Math.min(1, side / Math.max(img.naturalWidth, img.naturalHeight));
+      const canvas = document.createElement("canvas");
+      canvas.width = Math.round(img.naturalWidth * scale);
+      canvas.height = Math.round(img.naturalHeight * scale);
+      const ctx = canvas.getContext("2d")!;
+      ctx.fillStyle = "#ffffff";
+      ctx.fillRect(0, 0, canvas.width, canvas.height);
+      ctx.drawImage(img, 0, 0, canvas.width, canvas.height);
+      for (const quality of [0.85, 0.75, 0.65]) {
+        const dataUrl = canvas.toDataURL("image/jpeg", quality);
+        if (dataUrl.length <= KEEP_LIMIT_CHARS) return dataUrl;
+      }
+    }
+    throw new Error("That photo is too large to keep. Please try again.");
+  } finally {
+    URL.revokeObjectURL(url);
+  }
+}

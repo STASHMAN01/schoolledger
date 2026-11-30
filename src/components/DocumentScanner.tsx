@@ -5,15 +5,20 @@
 // Used on the child's Centre profile (Edit details) and the parent online
 // form.
 //
-// The photo is read on this device (src/lib/ocr/) and is not uploaded or
-// kept by the scanner; only the details the person confirms here go into
-// the form, which they still check and save as usual. Nothing is guessed:
-// what can't be read is left empty for typing.
+// One photo does both jobs (Dylan, 30 Nov 2026: "I want to keep every
+// single image ... and I want the useful information to fill in the form"):
+//   - the text is read on this device (src/lib/ocr/) and the people found
+//     are shown for checking before they fill the form;
+//   - the photo itself is handed back to be kept as the child's document
+//     (birth certificate, a parent's ID, ...), chosen here. Even a photo
+//     nothing could be read from can still be kept.
+// Nothing is guessed: what can't be read is left empty for typing.
 import { useRef, useState } from "react";
 import { Button, Input, Label } from "@/components/ui";
 import { parseScannedDocument, type ScannedPerson } from "@/lib/ocr/documentFields";
-import { photoToCanvas, readBarcode, readText } from "@/lib/ocr/readDocument";
+import { documentPhotoDataUrl, photoToCanvas, readBarcode, readText } from "@/lib/ocr/readDocument";
 import { describeSaId, parseSaId } from "@/lib/saId";
+import { DOCUMENT_TYPES } from "@/lib/documents";
 
 const ROLE_LABELS: Record<ScannedPerson["role"], string> = {
   child: "Child",
@@ -24,13 +29,23 @@ const ROLE_LABELS: Record<ScannedPerson["role"], string> = {
 
 type Found = ScannedPerson & { use: boolean };
 
+/** The scanned photo, to keep as one of the child's documents. */
+export type ScannedPhoto = {
+  dataUrl: string;
+  fileName: string;
+  /** A DOCUMENT_TYPES key, e.g. BIRTH_CERTIFICATE or GUARDIAN_ID. */
+  type: string;
+  /** For a parent's ID: whose it is. */
+  role?: "mother" | "father" | "parent";
+};
+
 export function DocumentScanner({
   onApply,
   buttonLabel = "Scan document",
   size = "sm",
 }: {
-  /** The people the person confirmed, already corrected by them. */
-  onApply: (people: ScannedPerson[]) => void;
+  /** The people the person confirmed (already corrected by them), and the photo to keep (null if they chose not to). */
+  onApply: (people: ScannedPerson[], photo: ScannedPhoto | null) => void;
   buttonLabel?: string;
   size?: "sm" | "md";
 }) {
@@ -38,6 +53,10 @@ export function DocumentScanner({
   const [status, setStatus] = useState<string | null>(null);
   const [found, setFound] = useState<Found[] | null>(null);
   const [error, setError] = useState<string | null>(null);
+  // The photo to keep, and what it is.
+  const [photo, setPhoto] = useState<{ dataUrl: string; fileName: string } | null>(null);
+  const [keepAs, setKeepAs] = useState("BIRTH_CERTIFICATE");
+  const [whose, setWhose] = useState<"mother" | "father" | "parent">("mother");
 
   const open = status !== null || found !== null || error !== null;
 
@@ -45,6 +64,7 @@ export function DocumentScanner({
     setStatus(null);
     setFound(null);
     setError(null);
+    setPhoto(null);
     if (inputRef.current) inputRef.current.value = "";
   }
 
@@ -52,24 +72,38 @@ export function DocumentScanner({
     if (!file) return;
     setFound(null);
     setError(null);
+    setPhoto(null);
+    const fileName = file.name || "scan.jpg";
     try {
       setStatus("Getting the scanner ready…");
+      const kept = documentPhotoDataUrl(file).then((dataUrl) => setPhoto({ dataUrl, fileName: fileName.replace(/\.[^.]+$/, "") + ".jpg" }));
       const canvas = await photoToCanvas(file);
       const barcode = await readBarcode(canvas);
       setStatus("Reading the document…");
       const lines = await readText(canvas);
       const people = parseScannedDocument(lines.map((l) => l.text), barcode);
+      await kept.catch(() => undefined);
       setStatus(null);
-      if (people.length === 0) {
-        setError(
-          "No names or ID numbers could be read from that photo. Try again with the page flat, in good light, filling the screen, and not blurry."
-        );
-        return;
+      // Best guess of what the photo is: with a child on it, a birth
+      // certificate; with one adult, that parent's ID.
+      const adults = people.filter((p) => p.role !== "child");
+      if (!people.some((p) => p.role === "child") && adults.length === 1) {
+        setKeepAs("GUARDIAN_ID");
+        setWhose(adults[0].role as "mother" | "father" | "parent");
+      } else {
+        setKeepAs("BIRTH_CERTIFICATE");
       }
       setFound(people.map((p) => ({ ...p, use: true })));
     } catch {
       setStatus(null);
-      setError("The scanner couldn't read that photo. Check your connection and try again.");
+      // The text couldn't be read, but the photo can still be kept.
+      try {
+        const dataUrl = await documentPhotoDataUrl(file);
+        setPhoto({ dataUrl, fileName });
+        setFound([]);
+      } catch {
+        setError("That photo couldn't be opened. Please try another one.");
+      }
     }
   }
 
@@ -79,6 +113,10 @@ export function DocumentScanner({
 
   function apply() {
     if (!found) return;
+    const keptPhoto: ScannedPhoto | null =
+      photo && keepAs
+        ? { ...photo, type: keepAs, ...(keepAs === "GUARDIAN_ID" ? { role: whose } : {}) }
+        : null;
     onApply(
       found
         .filter((p) => p.use)
@@ -93,7 +131,8 @@ export function DocumentScanner({
             dateOfBirth: info?.dateOfBirth ?? p.dateOfBirth,
             sex: info?.gender ?? p.sex,
           };
-        })
+        }),
+      keptPhoto
     );
     close();
   }
@@ -136,11 +175,21 @@ export function DocumentScanner({
               </>
             )}
 
+            {found && found.length === 0 && (
+              <p className="text-sm text-muted-foreground">
+                No names or ID numbers could be read from this photo (for a better read: page flat, good light,
+                filling the screen). You can still keep the photo, or try another one.
+              </p>
+            )}
+
+            {found && found.length > 0 && (
+              <p className="text-sm text-muted-foreground">
+                Check the spelling and fix anything that&apos;s wrong, then fill in the form.
+              </p>
+            )}
+
             {found && (
               <>
-                <p className="text-sm text-muted-foreground">
-                  Check the spelling and fix anything that&apos;s wrong, then fill in the form.
-                </p>
                 {found.map((p, i) => {
                   const info = parseSaId(p.idNumber);
                   return (
@@ -190,6 +239,35 @@ export function DocumentScanner({
                     </fieldset>
                   );
                 })}
+                <div className="flex flex-col gap-2 rounded-lg border border-border p-3">
+                  <Label htmlFor="scan-keep">Keep this photo as</Label>
+                  <select
+                    id="scan-keep"
+                    value={keepAs}
+                    onChange={(e) => setKeepAs(e.target.value)}
+                    className="min-h-11 w-full rounded-lg border border-border-strong bg-surface px-3 text-sm text-foreground"
+                  >
+                    {DOCUMENT_TYPES.map((d) => (
+                      <option key={d.type} value={d.type}>
+                        {d.label}
+                      </option>
+                    ))}
+                    <option value="">Don&apos;t keep the photo</option>
+                  </select>
+                  {keepAs === "GUARDIAN_ID" && (
+                    <select
+                      aria-label="Whose ID"
+                      value={whose}
+                      onChange={(e) => setWhose(e.target.value as "mother" | "father" | "parent")}
+                      className="min-h-11 w-full rounded-lg border border-border-strong bg-surface px-3 text-sm text-foreground"
+                    >
+                      <option value="mother">The mother&apos;s ID</option>
+                      <option value="father">The father&apos;s ID</option>
+                      <option value="parent">Another parent/guardian&apos;s ID</option>
+                    </select>
+                  )}
+                  {!photo && <p className="text-xs text-muted-foreground">Preparing the photo…</p>}
+                </div>
                 <div className="flex flex-wrap justify-end gap-2">
                   <Button type="button" variant="ghost" onClick={close}>
                     Cancel
@@ -197,8 +275,12 @@ export function DocumentScanner({
                   <Button type="button" variant="secondary" onClick={() => inputRef.current?.click()}>
                     Scan again
                   </Button>
-                  <Button type="button" onClick={apply} disabled={!found.some((p) => p.use)}>
-                    Fill in the form
+                  <Button
+                    type="button"
+                    onClick={apply}
+                    disabled={found.some((p) => p.use) ? false : !(photo && keepAs)}
+                  >
+                    {found.some((p) => p.use) ? "Fill in the form" : "Keep the photo"}
                   </Button>
                 </div>
               </>

@@ -361,6 +361,9 @@ function FullChildProfile() {
   // they filled in or disagreed with.
   const [idHints, setIdHints] = useState<IdHints | null>(null);
   const [idNotes, setIdNotes] = useState<string[]>([]);
+  // Bumped after Edit details saves, so the documents list reloads (a scan
+  // can add documents).
+  const [docsVersion, setDocsVersion] = useState(0);
 
   const [dateOfBirth, setDateOfBirth] = useState("");
   const [showAddGuardian, setShowAddGuardian] = useState(false);
@@ -624,6 +627,7 @@ function FullChildProfile() {
             currencyCode={currencyCode}
             onSaved={(notes) => {
               setIdNotes(notes ?? []);
+              setDocsVersion((v) => v + 1);
               load();
             }}
           />
@@ -698,7 +702,7 @@ function FullChildProfile() {
 
       {/* Documents on file and what's missing (Dylan, 30 Sept 2026). */}
       <ChildDocumentsCard
-        key={child.guardians.map((g) => g.id).join(",")}
+        key={`${child.guardians.map((g) => g.id).join(",")}:${docsVersion}`}
         organizationId={organizationId}
         childId={child.id}
         childFirstName={child.firstName}
