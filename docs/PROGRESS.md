@@ -1194,3 +1194,11 @@ Dylan tested the scan page on a birth certificate ("perfect, gives all the infor
 - `scripts/fetch-ocr-assets.mjs` runs on `npm install` (postinstall, so on every Vercel build): copies the onnxruntime-web runtime from node_modules and downloads the PP-OCRv5 English mobile model (the one Dylan tested) into `public/ocr/v1/` (git-ignored). Pinned to Hugging Face revision `3cbb2688…` with SHA-256 fingerprints (det.ort 4.9 MB, rec.ort 8.0 MB, dict.txt); a mismatch fails the Vercel build. A failed download doesn't block the deploy; the page then says the scanner isn't available.
 - Served by Crechely with `Cache-Control: public, max-age=31536000, immutable` (`/ocr/:path*` in next.config.ts); `/ocr` added to PUBLIC_PATHS (program files, nothing personal). Bump `v1` in both the script and `src/lib/ocr/assets.ts` if a file changes.
 - `src/lib/ocr/assets.ts`: the model files are also saved in the browser's Cache Storage (`crechely-scanner-v1`), so a phone downloads them once. Runtime is plain WebAssembly only (one 12 MB .wasm; no WebGPU file to host). The page starts loading the scanner when it opens. The model chooser is gone. `public/sw.js` no longer deletes the scanner's cache on update.
+
+## Crop profile photos to the face (30 Nov 2026)
+
+Dylan: photos are saved as taken, with too much background; he wants to zoom/crop so the small round photos show the child's face. No schema change.
+
+- `src/components/PhotoCropper.tsx`: square frame with a circle guide; drag to move, pinch / mouse wheel / slider to zoom (1-5x), "Use photo" saves a 600x600 JPEG (about 10-100 KB). All in the browser.
+- `ImageUploadField` gets `crop` (on by default for `round` photos): picking a photo opens the cropper first, and a "Crop" button re-crops the photo already on file (so existing uncropped photos can be fixed). Applies to the child's photo on the Centre profile and the child/guardian photos on the parent online form. Logos/letterheads are unchanged. Photo consent rules unchanged (same save path).
+- Checked in a headless browser on a phone-sized screen (pick, zoom, drag, save, re-crop, cancel).

@@ -10,6 +10,7 @@
 // nobody has to manually shrink a photo from their phone first.
 import { useRef, useState } from "react";
 import { Button, Label } from "@/components/ui";
+import { PhotoCropper } from "@/components/PhotoCropper";
 
 const MAX_DATA_URL_CHARS = 1_300_000;
 const TARGET_DATA_URL_CHARS = 900_000;
@@ -77,6 +78,7 @@ export function ImageUploadField({
   value,
   disabled,
   round = false,
+  crop = round,
   onChange,
 }: {
   label: string;
@@ -84,17 +86,31 @@ export function ImageUploadField({
   value: string | null;
   disabled: boolean;
   round?: boolean;
+  /** Crop to a square around the face before saving (on by default for round profile photos). */
+  crop?: boolean;
   onChange: (dataUrl: string | null) => void;
 }) {
   const [error, setError] = useState<string | null>(null);
   const [compressing, setCompressing] = useState(false);
   const inputRef = useRef<HTMLInputElement>(null);
+  // The photo being cropped (a blob: URL for a new pick, or the saved photo).
+  const [cropping, setCropping] = useState<{ src: string; revoke: boolean } | null>(null);
+
+  function closeCropper() {
+    if (cropping?.revoke) URL.revokeObjectURL(cropping.src);
+    setCropping(null);
+    if (inputRef.current) inputRef.current.value = ""; // picking the same file again still works
+  }
 
   async function handleFile(file: File | undefined) {
     setError(null);
     if (!file) return;
     if (!file.type.startsWith("image/")) {
       setError("Please choose an image file.");
+      return;
+    }
+    if (crop) {
+      setCropping({ src: URL.createObjectURL(file), revoke: true });
       return;
     }
     setCompressing(true);
@@ -150,6 +166,11 @@ export function ImageUploadField({
               >
                 {compressing ? "Processing…" : value ? "Replace" : "Upload"}
               </Button>
+              {value && !compressing && crop && (
+                <Button type="button" variant="ghost" size="sm" onClick={() => setCropping({ src: value, revoke: false })}>
+                  Crop
+                </Button>
+              )}
               {value && !compressing && (
                 <Button type="button" variant="ghost" size="sm" onClick={() => onChange(null)}>
                   Remove
@@ -168,6 +189,16 @@ export function ImageUploadField({
       </div>
       <p className="mt-1 text-xs text-muted-foreground">{helpText}</p>
       {error && <p className="mt-1 text-xs text-danger">{error}</p>}
+      {cropping && (
+        <PhotoCropper
+          src={cropping.src}
+          onCancel={closeCropper}
+          onDone={(dataUrl) => {
+            closeCropper();
+            onChange(dataUrl);
+          }}
+        />
+      )}
     </div>
   );
 }
