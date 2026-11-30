@@ -89,3 +89,16 @@ export async function documentPhotoDataUrl(file: Blob): Promise<string> {
     URL.revokeObjectURL(url);
   }
 }
+
+/** The canvas turned clockwise by 90, 180 or 270 degrees (for sideways photos). */
+export function rotateCanvas(src: HTMLCanvasElement, degrees: 90 | 180 | 270): HTMLCanvasElement {
+  const out = document.createElement("canvas");
+  const quarter = degrees !== 180;
+  out.width = quarter ? src.height : src.width;
+  out.height = quarter ? src.width : src.height;
+  const ctx = out.getContext("2d", { willReadFrequently: true })!;
+  ctx.translate(out.width / 2, out.height / 2);
+  ctx.rotate((degrees * Math.PI) / 180);
+  ctx.drawImage(src, -src.width / 2, -src.height / 2);
+  return out;
+}

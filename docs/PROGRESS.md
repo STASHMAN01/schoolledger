@@ -1239,3 +1239,10 @@ Dylan: parents' only job is to photograph and upload; the reading happens afterw
 - Child profile Documents: each stored birth certificate or parent ID photo (not PDFs) has "Read details". It fetches the stored photo, reads it on the device (same scanner and review dialog, without the "keep this photo" choice since it's already kept) and fills Edit details, which opens at the top of the page. A stored ID linked to a parent fills that parent. Nothing is saved until Save changes.
 - `DocumentScanner` takes `source` (read a stored file instead of taking a photo) and `variant`; `EditChildDetails` is now a `forwardRef` with `fillFromScan(people, hint)`.
 - Model: decided to keep the small PP-OCRv5 mobile model (about 13 MB). The server model is about 170 MB (detection 88 MB + recognition 81 MB) and PaddleOCR's own figures show 3-4 GB of memory per page, which phones can't do; admins mostly work on phones.
+
+## Scanner: sideways photos, and showing what was read (30 Nov 2026)
+
+Dylan's "Read details" on a parent-uploaded birth certificate (desktop) ran but matched nobody.
+
+- If nothing is found, the scanner now retries the photo turned 90°, 270° and 180° (`rotateCanvas` in `src/lib/ocr/readDocument.ts`) and keeps the first turn that finds someone (else the turn that read the most text).
+- When nothing matches, the dialog says whether no text was read at all or text was read but not matched, and lists "What the scanner read" (collapsed) so the real layout can be checked and the rules adjusted.

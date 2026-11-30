@@ -16,7 +16,7 @@
 import { useRef, useState } from "react";
 import { Button, Input, Label } from "@/components/ui";
 import { parseScannedDocument, type ScannedPerson } from "@/lib/ocr/documentFields";
-import { documentPhotoDataUrl, photoToCanvas, readBarcode, readText } from "@/lib/ocr/readDocument";
+import { documentPhotoDataUrl, photoToCanvas, readBarcode, readText, rotateCanvas } from "@/lib/ocr/readDocument";
 import { describeSaId, parseSaId } from "@/lib/saId";
 import { DOCUMENT_TYPES } from "@/lib/documents";
 
@@ -63,6 +63,8 @@ export function DocumentScanner({
   const [status, setStatus] = useState<string | null>(null);
   const [found, setFound] = useState<Found[] | null>(null);
   const [error, setError] = useState<string | null>(null);
+  // Everything read off the photo, shown when nothing could be matched.
+  const [readLines, setReadLines] = useState<string[]>([]);
   // Set when the scanner itself failed (not "nothing found"), with the reason.
   const [scanFailed, setScanFailed] = useState<string | null>(null);
   // The photo to keep, and what it is.
@@ -77,6 +79,7 @@ export function DocumentScanner({
     setFound(null);
     setError(null);
     setScanFailed(null);
+    setReadLines([]);
     setPhoto(null);
     if (inputRef.current) inputRef.current.value = "";
   }
@@ -86,6 +89,7 @@ export function DocumentScanner({
     setFound(null);
     setError(null);
     setScanFailed(null);
+    setReadLines([]);
     setPhoto(null);
     const fileName = file.name || "scan.jpg";
     try {
@@ -94,8 +98,22 @@ export function DocumentScanner({
       const canvas = await photoToCanvas(file);
       const barcode = await readBarcode(canvas);
       setStatus("Reading the document…");
-      const lines = await readText(canvas);
-      const people = parseScannedDocument(lines.map((l) => l.text), barcode);
+      let lines = await readText(canvas);
+      let people = parseScannedDocument(lines.map((l) => l.text), barcode);
+      // Nothing found: the photo may be sideways or upside down. Try it
+      // turned, and keep the first turn that finds someone (else the turn
+      // that read the most text, to show what was read).
+      for (const degrees of [90, 270, 180] as const) {
+        if (people.length > 0) break;
+        setStatus("Nothing found yet — trying the photo turned around…");
+        const turnedLines = await readText(rotateCanvas(canvas, degrees));
+        const turnedPeople = parseScannedDocument(turnedLines.map((l) => l.text), barcode);
+        if (turnedPeople.length > 0 || turnedLines.length > lines.length) {
+          lines = turnedLines;
+          people = turnedPeople;
+        }
+      }
+      setReadLines(lines.map((l) => l.text));
       await kept.catch(() => undefined);
       setStatus(null);
       // Best guess of what the photo is: with a child on it, a birth
@@ -217,10 +235,26 @@ export function DocumentScanner({
               </div>
             )}
             {found && found.length === 0 && !scanFailed && (
-              <p className="text-sm text-muted-foreground">
-                No names or ID numbers could be read from this photo (for a better read: page flat, good light,
-                filling the screen).{keepOffered ? " You can still keep the photo, or try another one." : ""}
-              </p>
+              <div className="flex flex-col gap-2">
+                <p className="text-sm text-muted-foreground">
+                  {readLines.length === 0
+                    ? "No text could be read from this photo (for a better read: page flat, good light, filling the screen)."
+                    : "Some text was read, but no names or ID numbers could be matched."}
+                  {keepOffered ? " You can still keep the photo, or try another one." : ""}
+                </p>
+                {readLines.length > 0 && (
+                  <details className="rounded-lg border border-border p-2 text-xs">
+                    <summary className="cursor-pointer text-brand">What the scanner read ({readLines.length} lines)</summary>
+                    <ol className="mt-2 flex max-h-60 flex-col gap-0.5 overflow-y-auto text-foreground">
+                      {readLines.map((l, i) => (
+                        <li key={i} className="break-words">
+                          {l}
+                        </li>
+                      ))}
+                    </ol>
+                  </details>
+                )}
+              </div>
             )}
 
             {found && found.length > 0 && (
