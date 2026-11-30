@@ -9,6 +9,11 @@ import { Badge, Card } from "@/components/ui";
 import { DocumentUploadButton } from "@/components/DocumentUploadButton";
 import { ParentDocumentsLink } from "@/components/ParentDocumentsLink";
 import { DOCUMENT_TYPES, type MissingDocument } from "@/lib/documents";
+import { DocumentScanner } from "@/components/DocumentScanner";
+import type { ScannedPerson } from "@/lib/ocr/documentFields";
+
+// Documents whose details can be read into the profile ("Read details").
+const READABLE_TYPES = new Set(["BIRTH_CERTIFICATE", "GUARDIAN_ID"]);
 
 type Doc = {
   id: string;
@@ -32,6 +37,7 @@ export function ChildDocumentsCard({
   parentPhone,
   parentEmail,
   canManage,
+  onReadDetails,
 }: {
   organizationId: string;
   childId: string;
@@ -41,6 +47,12 @@ export function ChildDocumentsCard({
   parentPhone: string | null;
   parentEmail: string | null;
   canManage: boolean;
+  /**
+   * "Read details" on a stored birth certificate / ID photo (Dylan, 30 Nov
+   * 2026: parents only upload; the school reads the documents afterwards).
+   * guardianId: whose ID it is, when the document is linked to a parent.
+   */
+  onReadDetails?: (people: ScannedPerson[], hint: { guardianId: string | null }) => void;
 }) {
   const [docs, setDocs] = useState<Doc[] | null>(null);
   const [required, setRequired] = useState<string[]>([]);
@@ -167,6 +179,18 @@ export function ChildDocumentsCard({
                 Added {new Date(d.createdAt).toLocaleDateString("en-ZA", { day: "numeric", month: "short", year: "numeric" })}
                 {d.source === "parent" ? " by the parent" : ""}
               </span>
+              {canManage && onReadDetails && READABLE_TYPES.has(d.type) && d.contentType !== "application/pdf" && (
+                <DocumentScanner
+                  buttonLabel="Read details"
+                  variant="ghost"
+                  source={async () => {
+                    const res = await fetch(`${base}/documents/${d.id}`);
+                    if (!res.ok) throw new Error(`HTTP ${res.status}`);
+                    return res.blob();
+                  }}
+                  onApply={(people) => onReadDetails(people, { guardianId: d.guardianId })}
+                />
+              )}
               {canManage && (
                 <button type="button" className="underline hover:text-danger" onClick={() => remove(d)}>
                   Remove

@@ -1230,3 +1230,12 @@ Dylan's first live scan (phone, child profile) failed in under a second with "No
 - Cause: the default `onnxruntime-web` build (WebGPU-capable) loads `ort-wasm-simd-threaded.jsep.mjs`, which isn't hosted (only the plain `ort-wasm-simd-threaded.*` files are, see the self-hosting entry above). Reproduced locally in Chromium ("Failed to fetch dynamically imported module …jsep.mjs"). The scan test page had worked because it ran before self-hosting (files from jsDelivr then).
 - Fix: `next.config.ts` aliases every `onnxruntime-web` import (ours and ppu-paddle-ocr's) to the WebAssembly-only build `dist/ort.wasm.min.mjs` (webpack and turbopack). Checked: the runtime now starts locally, and the production bundle only references `ort-wasm-simd-threaded.mjs`.
 - `DocumentScanner` no longer reports a scanner failure as "nothing could be read": it says the scanner couldn't start, shows the reason, and still offers to keep the photo.
+
+## Parents only upload; "Read details" on stored documents (30 Nov 2026)
+
+Dylan: parents' only job is to photograph and upload; the reading happens afterwards inside the school's side. No schema change.
+
+- Parent online form: the "Scan a document" box is gone; parents use the document uploads as before. (All uploads on the form are still sent with the submission.)
+- Child profile Documents: each stored birth certificate or parent ID photo (not PDFs) has "Read details". It fetches the stored photo, reads it on the device (same scanner and review dialog, without the "keep this photo" choice since it's already kept) and fills Edit details, which opens at the top of the page. A stored ID linked to a parent fills that parent. Nothing is saved until Save changes.
+- `DocumentScanner` takes `source` (read a stored file instead of taking a photo) and `variant`; `EditChildDetails` is now a `forwardRef` with `fillFromScan(people, hint)`.
+- Model: decided to keep the small PP-OCRv5 mobile model (about 13 MB). The server model is about 170 MB (detection 88 MB + recognition 81 MB) and PaddleOCR's own figures show 3-4 GB of memory per page, which phones can't do; admins mostly work on phones.

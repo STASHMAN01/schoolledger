@@ -146,6 +146,19 @@ check digit), never guessed: anything unsure is left blank.
    the child and guardian fields as suggestions to confirm. — **shipped
    30 Nov 2026** (child profile + parent online form).
 
+3. **Parents only upload; the school reads afterwards** (Dylan, 30 Nov
+   2026). No scanning on the parent form. Stored birth certificates and
+   IDs get "Read details" on the child's profile, which reads the stored
+   photo and fills Edit details. — **shipped 30 Nov 2026.**
+4. Possible next (not started, ask first): a whole class at once -- upload
+   a PDF or many photos of birth certificates, each matched to a child in
+   the class by name (checked against the ID's birth date), reviewed in one
+   list, then saved and filled in together.
+
+Model choice: the small model (PP-OCRv5 mobile, about 13 MB) stays. The
+larger "server" model is about 170 MB and needs several GB of memory per
+page, so it won't run on the phones most admins use (Dylan, 30 Nov 2026).
+
 Still parked: AI reading of handwritten enrolment forms (per-scan API
 cost, and children's data sent to a third party -- needs a POPIA check
 first). A Claude subscription can't power this; it would be the paid API.

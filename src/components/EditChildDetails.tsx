@@ -9,7 +9,7 @@
 // the server says how many unpaid monthly charges would be repriced,
 // cancelled or brought back (lib/billing/planAdjust.ts), and nothing is
 // saved until the person confirms. Paid and part-paid months never change.
-import { useRef, useState } from "react";
+import { forwardRef, useImperativeHandle, useRef, useState } from "react";
 import { Button, Card, Input, Label, Select } from "@/components/ui";
 import { formatCents } from "@/lib/formatMoney";
 import { SaIdHint } from "@/components/SaIdHint";
@@ -100,14 +100,12 @@ type Preview = {
 
 const dateOnly = (iso: string | null) => (iso ? iso.slice(0, 10) : "");
 
-export function EditChildDetails({
-  organizationId,
-  child,
-  canViewMoney,
-  canChangeDates,
-  currencyCode,
-  onSaved,
-}: {
+/** Lets the profile fill the form from "Read details" on a stored document. */
+export type EditChildDetailsHandle = {
+  fillFromScan: (people: ScannedPerson[], hint?: { guardianId: string | null }) => void;
+};
+
+type EditChildDetailsProps = {
   organizationId: string;
   child: EditableChild;
   canViewMoney: boolean;
@@ -117,7 +115,12 @@ export function EditChildDetails({
   currencyCode: string;
   /** notes: what a new SA ID number filled in or disagreed with. */
   onSaved: (notes?: string[]) => void;
-}) {
+};
+
+export const EditChildDetails = forwardRef<EditChildDetailsHandle, EditChildDetailsProps>(function EditChildDetails(
+  { organizationId, child, canViewMoney, canChangeDates, currencyCode, onSaved },
+  ref
+) {
   const [open, setOpen] = useState(false);
   const [classes, setClasses] = useState<{ id: string; name: string }[]>([]);
   const [f, setF] = useState(() => initial(child));
@@ -197,7 +200,12 @@ export function EditChildDetails({
   const createdIds = useRef(new Map<string, string>());
 
   /** fresh: the form was just (re)opened, so start from what's on file. */
-  function applyScan(people: ScannedPerson[], photo: ScannedPhoto | null, fresh = false) {
+  function applyScan(
+    people: ScannedPerson[],
+    photo: ScannedPhoto | null,
+    fresh = false,
+    hint?: { guardianId: string | null }
+  ) {
     const kid = people.find((p) => p.role === "child");
     if (kid) {
       setF((prev) => ({
@@ -210,9 +218,14 @@ export function EditChildDetails({
     const list = [...(fresh ? initialGuardians() : guardians)];
     const keyByRole = new Map<string, string>();
     const taken = new Set<string>();
-    for (const p of people.filter((x) => x.role !== "child")) {
+    const adults = people.filter((x) => x.role !== "child");
+    for (const p of adults) {
       const rel = p.role === "mother" ? "Mother" : p.role === "father" ? "Father" : "";
+      // A stored ID already linked to a parent: its one adult is that parent.
+      const linked =
+        hint?.guardianId && adults.length === 1 ? list.find((g) => g.id === hint.guardianId) : undefined;
       let row =
+        linked ??
         list.find((g) => !taken.has(g.key) && rel && g.relationship.trim().toLowerCase() === rel.toLowerCase()) ??
         list.find((g) => !taken.has(g.key) && isGenericRelationship(g.relationship));
       if (!row) {
@@ -250,6 +263,13 @@ export function EditChildDetails({
         : "The photo will be kept when you Save changes."
     );
   }
+
+  useImperativeHandle(ref, () => ({
+    fillFromScan(people, hint) {
+      if (!open) void openForm(); // resets the form synchronously, then the scan fills it
+      applyScan(people, null, !open, hint);
+    },
+  }));
 
   /** Uploads the scanned photos; returns notes. Each one leaves the list once saved. */
   async function uploadPendingDocs(): Promise<string[]> {
@@ -818,7 +838,7 @@ export function EditChildDetails({
       )}
     </Card>
   );
-}
+});
 
 function Field({ label, id, children }: { label: string; id: string; children: React.ReactNode }) {
   return (

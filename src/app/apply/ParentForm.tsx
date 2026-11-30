@@ -22,9 +22,6 @@ import { ImageUploadField } from "@/components/ImageUploadField";
 import { Logo } from "@/components/Logo";
 import { FormDocumentSlot } from "@/components/FormDocumentSlot";
 import type { MissingDocument } from "@/lib/documents";
-import { DocumentScanner, type ScannedPhoto } from "@/components/DocumentScanner";
-import type { ScannedPerson } from "@/lib/ocr/documentFields";
-import { isGenericRelationship } from "@/lib/saId";
 
 type RequiredDoc = { type: string; label: string; hint: string; perGuardian: boolean };
 type Uploaded = { id: string; fileName: string };
@@ -125,74 +122,6 @@ export function ParentForm({ apiPath, isNewApplicant }: { apiPath: string; isNew
   // What to call the child in labels: the name the parent typed (new
   // family) or the existing child's first name (update link).
   const childName = isNewApplicant ? firstName.trim() || "your child" : childFirstName;
-
-  // "Scan document": the parent photographs the birth certificate / IDs and
-  // the names and ID numbers fill in (read on their phone; they still check
-  // and submit the form as usual, and staff still review it).
-  const [scanNote, setScanNote] = useState<string | null>(null);
-  async function applyScan(people: ScannedPerson[], photo: ScannedPhoto | null) {
-    const kid = people.find((p) => p.role === "child");
-    if (kid) {
-      if (isNewApplicant) {
-        if (kid.firstName) setFirstName(kid.firstName);
-        if (kid.lastName) setLastName(kid.lastName);
-      }
-      if (kid.idNumber) setChildIdNumber(kid.idNumber);
-      if (kid.dateOfBirth) setDateOfBirth(kid.dateOfBirth);
-      if (kid.sex) setGender(kid.sex);
-    }
-    const list = [...guardians];
-    const indexByRole = new Map<string, number>();
-    const taken = new Set<number>();
-    const isEmpty = (g: GuardianDraft) => !g.firstName.trim() && !g.lastName.trim() && !g.idNumber.trim();
-    for (const p of people.filter((x) => x.role !== "child")) {
-      const rel = p.role === "mother" ? "Mother" : p.role === "father" ? "Father" : "";
-      let i = list.findIndex((g, j) => !taken.has(j) && rel !== "" && g.relationship.trim().toLowerCase() === rel.toLowerCase());
-      if (i < 0) i = list.findIndex((g, j) => !taken.has(j) && isGenericRelationship(g.relationship) && isEmpty(g));
-      if (i < 0) {
-        if (list.length >= 6) continue;
-        list.push(blankGuardian());
-        i = list.length - 1;
-      }
-      taken.add(i);
-      indexByRole.set(p.role, i);
-      const g = list[i];
-      list[i] = {
-        ...g,
-        ...(p.firstName ? { firstName: p.firstName } : {}),
-        ...(p.lastName ? { lastName: p.lastName } : {}),
-        ...(p.idNumber ? { idNumber: p.idNumber } : {}),
-        ...(rel && isGenericRelationship(g.relationship) ? { relationship: rel } : {}),
-      };
-    }
-    setGuardians(list);
-
-    const notes: string[] = [];
-    if (people.length > 0) notes.push("Filled in from your photo. Please check everything, then add what's still empty.");
-    if (photo) {
-      // Keep the photo as the document too: it fills the matching upload
-      // below (a parent's ID goes with that parent). Any photo already in
-      // that slot is kept as well, not replaced.
-      let guardianIndex: number | undefined;
-      if (photo.type === "GUARDIAN_ID") {
-        guardianIndex =
-          (photo.role ? indexByRole.get(photo.role) : undefined) ??
-          (photo.role ? list.findIndex((g) => g.relationship.trim().toLowerCase() === photo.role) : -1);
-        if (guardianIndex === undefined || guardianIndex < 0) guardianIndex = list.length === 1 ? 0 : undefined;
-      }
-      const key = slotKey(photo.type, guardianIndex);
-      setUploads((prev) => {
-        if (!prev[key]) return prev;
-        // Same "type:guardianIndex" shape, so removing a parent still drops that parent's photos.
-        const next = { ...prev, [`${photo.type}-kept-${Date.now()}:${guardianIndex ?? ""}`]: prev[key] };
-        delete next[key];
-        return next;
-      });
-      const problem = await uploadDocument({ key, type: photo.type, guardianIndex }, { dataUrl: photo.dataUrl, fileName: photo.fileName });
-      notes.push(problem ? `The photo couldn't be added to your documents: ${problem}` : "The photo was added to your documents below.");
-    }
-    setScanNote(notes.join(" "));
-  }
 
   function updateGuardian(index: number, patch: Partial<GuardianDraft>) {
     setGuardians((prev) => prev.map((g, i) => (i === index ? { ...g, ...patch } : g)));
@@ -325,8 +254,8 @@ export function ParentForm({ apiPath, isNewApplicant }: { apiPath: string; isNew
         photoImage: photoConsentGiven ? g.photoImage || undefined : undefined,
       })),
       uploadKey,
-      // Every upload on this form, including scanned photos that aren't one
-      // of the listed documents and earlier photos kept alongside a newer one.
+      // Every upload on this form (the school reads the details from them
+      // afterwards with "Read details" on the child's profile).
       documentIds: [...new Set(Object.values(uploads).map((u) => u.id))].slice(0, 20),
     };
 
@@ -426,25 +355,6 @@ export function ParentForm({ apiPath, isNewApplicant }: { apiPath: string; isNew
               {childName}&apos;s record, and is processed only on {organizationName}&apos;s
               instructions.
             </p>
-
-            <Card as="div" className="flex flex-col gap-3 p-4">
-              <p className="text-sm text-foreground">
-                <span className="font-semibold">Save time:</span> take a photo of {childName}&apos;s birth certificate
-                (a copy is fine) and the names and ID numbers fill in for you. You can do the same with each
-                parent&apos;s ID.
-              </p>
-              <div>
-                <DocumentScanner
-                  onApply={(people, photo) => void applyScan(people, photo)}
-                  buttonLabel="Scan a document"
-                  size="md"
-                />
-              </div>
-              <p className="text-xs text-muted-foreground">
-                The photo is read on your phone, then added to your documents for {organizationName}.
-              </p>
-              {scanNote && <p className="text-sm text-success">{scanNote}</p>}
-            </Card>
 
             <div className="flex flex-col gap-4">
               <h2 className="font-display text-sm font-semibold text-foreground">Child</h2>

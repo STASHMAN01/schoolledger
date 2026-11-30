@@ -6,14 +6,14 @@
 // on this page; billing fields (fee override, exit date, category/class
 // reassignment) stay on the Accounting-side child page.
 import { ExtraPhonesField, cleanExtraPhones } from "@/components/ExtraPhonesField";
-import { useCallback, useEffect, useState } from "react";
+import { useCallback, useEffect, useRef, useState } from "react";
 import { useParams } from "next/navigation";
 import { useOrg, useHasPermission } from "../../../OrgContext";
 import { Badge, Button, Card, Input, Label, PageHeader, Select } from "@/components/ui";
 import { ImageUploadField } from "@/components/ImageUploadField";
 import { FORM_TYPES, FORM_TYPE_LABELS, MONEY_FORM_TYPES, type FormType } from "@/lib/forms/types";
 import { pickBillingGuardianId } from "@/lib/billingContact";
-import { EditChildDetails } from "@/components/EditChildDetails";
+import { EditChildDetails, type EditChildDetailsHandle } from "@/components/EditChildDetails";
 import { ChildDocumentsCard } from "@/components/ChildDocumentsCard";
 import { formatDateZA } from "@/lib/date";
 import {
@@ -364,6 +364,8 @@ function FullChildProfile() {
   // Bumped after Edit details saves, so the documents list reloads (a scan
   // can add documents).
   const [docsVersion, setDocsVersion] = useState(0);
+  // "Read details" on a stored document fills Edit details.
+  const editRef = useRef<EditChildDetailsHandle>(null);
 
   const [dateOfBirth, setDateOfBirth] = useState("");
   const [showAddGuardian, setShowAddGuardian] = useState(false);
@@ -620,6 +622,7 @@ function FullChildProfile() {
       {canManage && (
         <div className="mb-6">
           <EditChildDetails
+            ref={editRef}
             organizationId={organizationId}
             child={child}
             canViewMoney={canViewMoney}
@@ -711,6 +714,10 @@ function FullChildProfile() {
         parentPhone={child.parentPhone}
         parentEmail={child.parentEmail}
         canManage={canManage}
+        onReadDetails={(people, hint) => {
+          editRef.current?.fillFromScan(people, hint);
+          window.scrollTo({ top: 0, behavior: "smooth" });
+        }}
       />
 
       <div className="grid gap-6 md:grid-cols-2">

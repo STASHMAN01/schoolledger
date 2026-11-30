@@ -43,12 +43,22 @@ export function DocumentScanner({
   onApply,
   buttonLabel = "Scan document",
   size = "sm",
+  variant = "secondary",
+  source,
 }: {
   /** The people the person confirmed (already corrected by them), and the photo to keep (null if they chose not to). */
   onApply: (people: ScannedPerson[], photo: ScannedPhoto | null) => void;
   buttonLabel?: string;
   size?: "sm" | "md";
+  variant?: "secondary" | "ghost";
+  /**
+   * Read a document already on file instead of taking a photo ("Read
+   * details" on a stored birth certificate/ID). Its photo is already kept,
+   * so the "keep this photo" choice isn't offered.
+   */
+  source?: () => Promise<Blob>;
 }) {
+  const keepOffered = !source;
   const inputRef = useRef<HTMLInputElement>(null);
   const [status, setStatus] = useState<string | null>(null);
   const [found, setFound] = useState<Found[] | null>(null);
@@ -112,6 +122,21 @@ export function DocumentScanner({
     }
   }
 
+  async function pick() {
+    if (!source) {
+      inputRef.current?.click();
+      return;
+    }
+    setStatus("Opening the document…");
+    try {
+      const blob = await source();
+      await scan(new File([blob], "document.jpg", { type: blob.type || "image/jpeg" }));
+    } catch {
+      setStatus(null);
+      setError("That document couldn't be opened. Please try again.");
+    }
+  }
+
   function edit(i: number, patch: Partial<Found>) {
     setFound((prev) => prev && prev.map((p, j) => (j === i ? { ...p, ...patch } : p)));
   }
@@ -119,7 +144,7 @@ export function DocumentScanner({
   function apply() {
     if (!found) return;
     const keptPhoto: ScannedPhoto | null =
-      photo && keepAs
+      keepOffered && photo && keepAs
         ? { ...photo, type: keepAs, ...(keepAs === "GUARDIAN_ID" ? { role: whose } : {}) }
         : null;
     onApply(
@@ -144,7 +169,7 @@ export function DocumentScanner({
 
   return (
     <>
-      <Button type="button" variant="secondary" size={size} onClick={() => inputRef.current?.click()}>
+      <Button type="button" variant={variant} size={size} onClick={pick} disabled={status !== null}>
         {buttonLabel}
       </Button>
       <input
@@ -159,10 +184,10 @@ export function DocumentScanner({
           className="fixed inset-0 z-50 flex items-center justify-center bg-black/60 p-4"
           role="dialog"
           aria-modal="true"
-          aria-label="Scan document"
+          aria-label={source ? "Read details" : "Scan document"}
         >
           <div className="flex max-h-[90vh] w-full max-w-md flex-col gap-4 overflow-y-auto rounded-xl bg-surface p-5 shadow-xl">
-            <h2 className="font-display text-base font-semibold text-foreground">Scan document</h2>
+            <h2 className="font-display text-base font-semibold text-foreground">{source ? "Read details" : "Scan document"}</h2>
 
             {status && <p className="text-sm text-muted-foreground">{status} This can take a few seconds.</p>}
 
@@ -173,9 +198,11 @@ export function DocumentScanner({
                   <Button type="button" variant="secondary" onClick={close}>
                     Close
                   </Button>
-                  <Button type="button" onClick={() => inputRef.current?.click()}>
-                    Try another photo
-                  </Button>
+                  {keepOffered && (
+                    <Button type="button" onClick={pick}>
+                      Try another photo
+                    </Button>
+                  )}
                 </div>
               </>
             )}
@@ -183,8 +210,8 @@ export function DocumentScanner({
             {found && found.length === 0 && scanFailed && (
               <div className="text-sm">
                 <p className="text-danger">
-                  The scanner couldn&apos;t start on this device, so nothing was read. You can still keep the photo
-                  and type the details in.
+                  The scanner couldn&apos;t start on this device, so nothing was read.
+                  {keepOffered ? " You can still keep the photo and type the details in." : ""}
                 </p>
                 <p className="mt-1 break-words text-xs text-muted-foreground">Reason: {scanFailed}</p>
               </div>
@@ -192,7 +219,7 @@ export function DocumentScanner({
             {found && found.length === 0 && !scanFailed && (
               <p className="text-sm text-muted-foreground">
                 No names or ID numbers could be read from this photo (for a better read: page flat, good light,
-                filling the screen). You can still keep the photo, or try another one.
+                filling the screen).{keepOffered ? " You can still keep the photo, or try another one." : ""}
               </p>
             )}
 
@@ -253,6 +280,7 @@ export function DocumentScanner({
                     </fieldset>
                   );
                 })}
+                {keepOffered && (
                 <div className="flex flex-col gap-2 rounded-lg border border-border p-3">
                   <Label htmlFor="scan-keep">Keep this photo as</Label>
                   <select
@@ -282,19 +310,22 @@ export function DocumentScanner({
                   )}
                   {!photo && <p className="text-xs text-muted-foreground">Preparing the photo…</p>}
                 </div>
+                )}
                 <div className="flex flex-wrap justify-end gap-2">
                   <Button type="button" variant="ghost" onClick={close}>
                     Cancel
                   </Button>
-                  <Button type="button" variant="secondary" onClick={() => inputRef.current?.click()}>
-                    Scan again
-                  </Button>
+                  {keepOffered && (
+                    <Button type="button" variant="secondary" onClick={pick}>
+                      Scan again
+                    </Button>
+                  )}
                   <Button
                     type="button"
                     onClick={apply}
-                    disabled={found.some((p) => p.use) ? false : !(photo && keepAs)}
+                    disabled={found.some((p) => p.use) ? false : !(keepOffered && photo && keepAs)}
                   >
-                    {found.some((p) => p.use) ? "Fill in the form" : "Keep the photo"}
+                    {found.some((p) => p.use) || !keepOffered ? "Fill in the form" : "Keep the photo"}
                   </Button>
                 </div>
               </>
