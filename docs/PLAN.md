@@ -123,10 +123,37 @@ notifications, Upcoming Events tile tied to event billing, Communication
 tab (manual WhatsApp-group checklist, no integration), complaints/reports
 once the rest of Dylan's notes surface.
 
+## Document scanning (OCR) — signed off by Dylan 30 Nov 2026
+
+Goal: photograph the copies a school already has (birth certificate,
+parents' IDs) and have the child's and parents' names, ID numbers, date
+of birth and sex fill themselves in; staff type only what's on no
+document (phone, email, address, occupation) and glance before Save.
+Schools mostly have PHOTOCOPIES, often certified, so accuracy on copies
+is the deciding question.
+
+Approach: free on-device reading (PaddleOCR in the browser), no AI model
+and no per-scan cost; photos are read on the device. Fields are matched
+with rules (printed labels, the smart ID barcode's fixed fields, SA ID
+check digit), never guessed: anything unsure is left blank.
+
+0. **Test page** (`/platform/ocr-test`, platform admins only). Read a
+   photo, show what would be filled in. Nothing uploaded or saved. Dylan
+   tries it on real copies; steps 1-2 only go ahead if results are good.
+1. **Smart ID barcode scan** on the child/parent forms (exact when the
+   copy is sharp enough).
+2. **"Scan document" for birth certificates and green ID books**, filling
+   the child and guardian fields as suggestions to confirm.
+
+Still parked: AI reading of handwritten enrolment forms (per-scan API
+cost, and children's data sent to a third party -- needs a POPIA check
+first). A Claude subscription can't power this; it would be the paid API.
+
 ## Parked (do not build without explicit sign-off)
 
-Upload-and-edit any PDF (Adobe-style), OCR, import from backup, sending
-from a school's own Gmail, any WhatsApp integration.
+Upload-and-edit any PDF (Adobe-style), AI reading of handwritten forms,
+import from backup, sending from a school's own Gmail, any WhatsApp
+integration. (Printed-document OCR moved to "Document scanning" above.)
 
 ## Open decisions (see project doc for full list — ask before assuming)
 

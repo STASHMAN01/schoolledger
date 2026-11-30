@@ -42,6 +42,12 @@ export default async function PlatformLayout({ children }: { children: React.Rea
               Schools
             </Link>
             <Link
+              href="/platform/ocr-test"
+              className="transition-standard rounded-lg px-2.5 py-2 text-sm font-medium text-muted-foreground hover:bg-background hover:text-foreground"
+            >
+              Scan test
+            </Link>
+            <Link
               href="/platform/team"
               className="transition-standard rounded-lg px-2.5 py-2 text-sm font-medium text-muted-foreground hover:bg-background hover:text-foreground"
             >
