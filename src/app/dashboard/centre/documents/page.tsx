@@ -7,7 +7,7 @@
 import { useCallback, useEffect, useState } from "react";
 import Link from "next/link";
 import { useOrg, useHasPermission } from "../../OrgContext";
-import { Badge, Button, Card, PageHeader } from "@/components/ui";
+import { Badge, Button, Card, LinkButton, PageHeader } from "@/components/ui";
 import { ParentDocumentsLink } from "@/components/ParentDocumentsLink";
 import { DOCUMENT_TYPES, type MissingDocument } from "@/lib/documents";
 
@@ -77,6 +77,11 @@ export default function MissingDocumentsPage() {
       <PageHeader
         title="Missing documents"
         description="Children still missing a document your school requires. Click a child to see what's missing."
+        actions={
+          canManage ? (
+            <LinkButton href="/dashboard/centre/documents/bulk">Bulk upload documents</LinkButton>
+          ) : undefined
+        }
       />
 
       {error && <p className="mb-4 text-sm text-danger">{error}</p>}

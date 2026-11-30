@@ -15,8 +15,8 @@
 // Nothing is guessed: what can't be read is left empty for typing.
 import { useRef, useState } from "react";
 import { Button, Input, Label } from "@/components/ui";
-import { parseScannedDocument, type ScannedPerson } from "@/lib/ocr/documentFields";
-import { documentPhotoDataUrl, photoToCanvas, readBarcode, readText, rotateCanvas } from "@/lib/ocr/readDocument";
+import type { ScannedPerson } from "@/lib/ocr/documentFields";
+import { documentPhotoDataUrl, photoToCanvas, readPeople } from "@/lib/ocr/readDocument";
 import { describeSaId, parseSaId } from "@/lib/saId";
 import { DOCUMENT_TYPES } from "@/lib/documents";
 
@@ -96,24 +96,9 @@ export function DocumentScanner({
       setStatus("Getting the scanner ready…");
       const kept = documentPhotoDataUrl(file).then((dataUrl) => setPhoto({ dataUrl, fileName: fileName.replace(/\.[^.]+$/, "") + ".jpg" }));
       const canvas = await photoToCanvas(file);
-      const barcode = await readBarcode(canvas);
       setStatus("Reading the document…");
-      let lines = await readText(canvas);
-      let people = parseScannedDocument(lines.map((l) => l.text), barcode);
-      // Nothing found: the photo may be sideways or upside down. Try it
-      // turned, and keep the first turn that finds someone (else the turn
-      // that read the most text, to show what was read).
-      for (const degrees of [90, 270, 180] as const) {
-        if (people.length > 0) break;
-        setStatus("Nothing found yet — trying the photo turned around…");
-        const turnedLines = await readText(rotateCanvas(canvas, degrees));
-        const turnedPeople = parseScannedDocument(turnedLines.map((l) => l.text), barcode);
-        if (turnedPeople.length > 0 || turnedLines.length > lines.length) {
-          lines = turnedLines;
-          people = turnedPeople;
-        }
-      }
-      setReadLines(lines.map((l) => l.text));
+      const { lines, people } = await readPeople(canvas, setStatus);
+      setReadLines(lines);
       await kept.catch(() => undefined);
       setStatus(null);
       // Best guess of what the photo is: with a child on it, a birth

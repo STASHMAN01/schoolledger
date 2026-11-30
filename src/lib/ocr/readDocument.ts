@@ -1,6 +1,7 @@
 // Photo -> text lines (+ any barcode), all on the device. Shared by the
 // "Scan document" button and the /platform/ocr-test page.
-import { loadScanner } from "@/lib/ocr/assets";
+import { loadScanner, OCR_ASSET_BASE } from "@/lib/ocr/assets";
+import { parseScannedDocument, type ScannedPerson } from "@/lib/ocr/documentFields";
 
 // Long side in pixels. Phone photos are ~4000px; this keeps reading quick
 // while staying sharp enough for small print.
@@ -101,4 +102,69 @@ export function rotateCanvas(src: HTMLCanvasElement, degrees: 90 | 180 | 270): H
   ctx.rotate((degrees * Math.PI) / 180);
   ctx.drawImage(src, -src.width / 2, -src.height / 2);
   return out;
+}
+
+/**
+ * Read a document and find the people on it. If nobody is found, the photo
+ * may be sideways or upside down: it's tried turned 90, 270 and 180 degrees,
+ * keeping the first turn that finds someone (else the turn that read the
+ * most text, so what was read can be shown).
+ */
+export async function readPeople(
+  canvas: HTMLCanvasElement,
+  onStatus?: (s: string) => void
+): Promise<{ lines: string[]; people: ScannedPerson[] }> {
+  const barcode = await readBarcode(canvas);
+  let lines = (await readText(canvas)).map((l) => l.text);
+  let people = parseScannedDocument(lines, barcode);
+  for (const degrees of [90, 270, 180] as const) {
+    if (people.length > 0) break;
+    onStatus?.("Nothing found yet — trying the page turned around…");
+    const turned = (await readText(rotateCanvas(canvas, degrees))).map((l) => l.text);
+    const turnedPeople = parseScannedDocument(turned, barcode);
+    if (turnedPeople.length > 0 || turned.length > lines.length) {
+      lines = turned;
+      people = turnedPeople;
+    }
+  }
+  return { lines, people };
+}
+
+/** Each page of a PDF as a canvas (for bulk document upload). */
+export async function pdfPages(file: Blob, onPage?: (n: number, total: number) => void): Promise<HTMLCanvasElement[]> {
+  const pdfjs = await import("pdfjs-dist");
+  pdfjs.GlobalWorkerOptions.workerSrc = `${OCR_ASSET_BASE}pdf.worker-${pdfjs.version}.min.mjs`;
+  const task = pdfjs.getDocument({ data: new Uint8Array(await file.arrayBuffer()) });
+  const doc = await task.promise;
+  const out: HTMLCanvasElement[] = [];
+  try {
+    for (let n = 1; n <= doc.numPages; n++) {
+      onPage?.(n, doc.numPages);
+      const page = await doc.getPage(n);
+      const base = page.getViewport({ scale: 1 });
+      const scale = Math.min(4, MAX_SIDE / Math.max(base.width, base.height));
+      const viewport = page.getViewport({ scale });
+      const canvas = document.createElement("canvas");
+      canvas.width = Math.round(viewport.width);
+      canvas.height = Math.round(viewport.height);
+      const ctx = canvas.getContext("2d", { willReadFrequently: true })!;
+      ctx.fillStyle = "#ffffff";
+      ctx.fillRect(0, 0, canvas.width, canvas.height);
+      await page.render({ canvas, canvasContext: ctx, viewport }).promise;
+      out.push(canvas);
+      page.cleanup();
+    }
+  } finally {
+    await task.destroy();
+  }
+  return out;
+}
+
+/** A page/photo as a JPEG data: URL small enough to keep as a document. */
+export function canvasToDocumentDataUrl(canvas: HTMLCanvasElement): string {
+  for (const quality of [0.85, 0.75, 0.65, 0.5]) {
+    const dataUrl = canvas.toDataURL("image/jpeg", quality);
+    if (dataUrl.length <= KEEP_LIMIT_CHARS) return dataUrl;
+  }
+  return canvas.toDataURL("image/jpeg", 0.4);
 }

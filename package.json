@@ -24,6 +24,7 @@
     "nodemailer": "^8.0.11",
     "onnxruntime-web": "1.23.2",
     "pdf-lib": "1.17.1",
+    "pdfjs-dist": "6.4.299",
     "ppu-paddle-ocr": "6.7.1",
     "prisma": "6.12.0",
     "react": "18.3.1",

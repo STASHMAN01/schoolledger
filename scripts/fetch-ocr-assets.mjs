@@ -46,6 +46,13 @@ async function main() {
   for (const name of RUNTIME) {
     await copyFile(join(root, "node_modules", "onnxruntime-web", "dist", name), join(outDir, name));
   }
+  // The PDF reader's worker (bulk document upload), named by version so a
+  // pdfjs-dist upgrade never meets a year-cached old worker.
+  const pdfjsVersion = JSON.parse(await readFile(join(root, "node_modules", "pdfjs-dist", "package.json"), "utf8")).version;
+  await copyFile(
+    join(root, "node_modules", "pdfjs-dist", "build", "pdf.worker.min.mjs"),
+    join(outDir, `pdf.worker-${pdfjsVersion}.min.mjs`)
+  );
 
   let revision = REVISION;
   if (!revision) {
