@@ -13,6 +13,15 @@ import {
 import { planAdjustments, summariseAdjustments, ymFromDate } from "@/lib/billing/planAdjust";
 import { serializeChild, serializeChildForTeacher } from "@/lib/childView";
 import { PROFILE_VIEW_ENTITY_TYPE } from "@/lib/activityArea";
+import {
+  describeSaId,
+  isGenericRelationship,
+  parseSaId,
+  relationshipConflictsWithId,
+  relationshipForGender,
+} from "@/lib/saId";
+import { formatDateZA } from "@/lib/date";
+import { idHintsFor, parentIdGuardianId } from "@/lib/saIdHints";
 
 type Params = { params: Promise<{ organizationId: string; childId: string }> };
 
@@ -74,6 +83,9 @@ export async function GET(_req: NextRequest, { params }: Params) {
     // is blanked for anyone without VIEW_MONEY -- see src/lib/childView.ts.
     return NextResponse.json({
       child: serializeChild(child, permissions.includes("VIEW_MONEY")),
+      // What the (unmasked) SA ID numbers say -- date of birth, sex -- for
+      // the "fill in from the ID" prompts. Never the numbers themselves.
+      idHints: idHintsFor(child, child.guardians),
     });
   } catch (err) {
     return handleApiError(err);
@@ -225,7 +237,57 @@ export async function PATCH(req: NextRequest, { params }: Params) {
       });
     }
 
+    // A valid SA ID number fills in what's still blank (lib/saId.ts): the
+    // child's date of birth and gender, and Mother/Father for a parent whose
+    // relationship is still a generic "Parent". Never overwrites anything;
+    // a disagreement with what's on file is only pointed out.
+    const idNotes: string[] = [];
+    const fromChildId = parseSaId(body.childIdNumber);
+    let autoDob: Date | undefined;
+    let autoGender: "MALE" | "FEMALE" | undefined;
+    if (fromChildId) {
+      const dobOnFile = profileBody.dateOfBirth ?? existing.dateOfBirth;
+      const genderOnFile = profileBody.gender === undefined ? existing.gender : profileBody.gender;
+      const filled: string[] = [];
+      if (!dobOnFile) {
+        autoDob = new Date(fromChildId.dateOfBirth);
+        filled.push("date of birth");
+      } else if (dobOnFile.toISOString().slice(0, 10) !== fromChildId.dateOfBirth) {
+        idNotes.push(
+          `The child's ID number gives a date of birth of ${formatDateZA(fromChildId.dateOfBirth)}, but the profile says ${formatDateZA(dobOnFile)}. Please check which is right.`
+        );
+      }
+      if (!genderOnFile) {
+        autoGender = fromChildId.gender;
+        filled.push("gender");
+      } else if (genderOnFile !== fromChildId.gender) {
+        idNotes.push("The child's ID number and the gender on the profile don't match. Please check which is right.");
+      }
+      if (filled.length > 0) {
+        idNotes.push(`Filled in from the child's ID number: ${filled.join(" and ")} (${describeSaId(fromChildId)}).`);
+      }
+    }
+    let autoRelationship: { guardianId: string; relationship: "Mother" | "Father"; name: string } | null = null;
+    const fromParentId = parseSaId(body.parentIdNumber);
+    if (fromParentId) {
+      const guardians = await db.guardian.findMany({ where: { childId, organizationId }, orderBy: { createdAt: "asc" } });
+      const target = guardians.find((g) => g.id === parentIdGuardianId(guardians, existing));
+      if (target && isGenericRelationship(target.relationship)) {
+        const relationship = relationshipForGender(fromParentId.gender);
+        autoRelationship = { guardianId: target.id, relationship, name: `${target.firstName} ${target.lastName}`.trim() };
+        idNotes.push(`${autoRelationship.name} is now marked as the ${relationship.toLowerCase()}, from the parent's ID number.`);
+      } else if (target && relationshipConflictsWithId(target.relationship, body.parentIdNumber)) {
+        idNotes.push(`The parent's ID number is a ${fromParentId.gender === "FEMALE" ? "woman's" : "man's"}, but ${target.firstName} is marked as the ${target.relationship.trim().toLowerCase()}. Please check.`);
+      }
+    }
+
     const child = await db.$transaction(async (tx) => {
+      if (autoRelationship) {
+        await tx.guardian.update({
+          where: { id: autoRelationship.guardianId },
+          data: { relationship: autoRelationship.relationship },
+        });
+      }
       const updated = await tx.child.update({
         where: { id: childId },
         data: {
@@ -255,7 +317,7 @@ export async function PATCH(req: NextRequest, { params }: Params) {
           feeOverrideCents:
             body.feeOverrideCents === undefined ? undefined : body.feeOverrideCents,
           dateOfBirth:
-            profileBody.dateOfBirth === undefined ? undefined : profileBody.dateOfBirth,
+            profileBody.dateOfBirth === undefined ? autoDob : profileBody.dateOfBirth,
           photoImage:
             profileBody.photoImage === undefined ? undefined : profileBody.photoImage,
           photoConsentGiven:
@@ -264,7 +326,7 @@ export async function PATCH(req: NextRequest, { params }: Params) {
               : profileBody.photoConsentGiven,
           photoConsentAt:
             profileBody.photoConsentGiven === true ? new Date() : undefined,
-          gender: profileBody.gender === undefined ? undefined : profileBody.gender,
+          gender: profileBody.gender === undefined ? autoGender : profileBody.gender,
         },
       });
 
@@ -319,11 +381,20 @@ export async function PATCH(req: NextRequest, { params }: Params) {
         action: "child.idNumber.changed",
         entityType: "Child",
         entityId: child.id,
-        metadata: { child: Boolean(body.childIdNumber), parent: Boolean(body.parentIdNumber) },
+        metadata: {
+          child: Boolean(body.childIdNumber),
+          parent: Boolean(body.parentIdNumber),
+          // Which blanks the ID numbers filled in (field names only).
+          filledFromId: [
+            ...(autoDob ? ["dateOfBirth"] : []),
+            ...(autoGender ? ["gender"] : []),
+            ...(autoRelationship ? ["guardianRelationship"] : []),
+          ],
+        },
       });
     }
 
-    return NextResponse.json({ child: serializeChild(child, canViewMoney) });
+    return NextResponse.json({ child: serializeChild(child, canViewMoney), idNotes });
   } catch (err) {
     return handleApiError(err);
   }

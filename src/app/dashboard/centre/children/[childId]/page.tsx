@@ -16,6 +16,14 @@ import { pickBillingGuardianId } from "@/lib/billingContact";
 import { EditChildDetails } from "@/components/EditChildDetails";
 import { ChildDocumentsCard } from "@/components/ChildDocumentsCard";
 import { formatDateZA } from "@/lib/date";
+import {
+  describeSaId,
+  isGenericRelationship,
+  relationshipConflictsWithGender,
+  relationshipForGender,
+  type SaIdGender,
+} from "@/lib/saId";
+import type { IdHints } from "@/lib/saIdHints";
 import { TeacherChildView } from "./TeacherChildView";
 
 type ParentFormLinkRow = {
@@ -114,10 +122,53 @@ function RevealableId({
   );
 }
 
+// Under "Photo & birthdate": what the child's SA ID number says, with a
+// one-tap fill for whatever is still blank, or a warning if it disagrees.
+function IdBirthHint({
+  info,
+  dateOfBirth,
+  gender,
+  canManage,
+  saving,
+  onFill,
+}: {
+  info: { dateOfBirth: string; gender: SaIdGender };
+  dateOfBirth: string | null;
+  gender: ChildProfile["gender"];
+  canManage: boolean;
+  saving: boolean;
+  onFill: (patch: { dateOfBirth?: string; gender?: SaIdGender }) => void;
+}) {
+  const dob = dateOfBirth ? dateOfBirth.slice(0, 10) : null;
+  const patch: { dateOfBirth?: string; gender?: SaIdGender } = {};
+  if (!dob) patch.dateOfBirth = info.dateOfBirth;
+  if (!gender) patch.gender = info.gender;
+  const dobConflict = dob !== null && dob !== info.dateOfBirth;
+  const genderConflict = gender !== null && gender !== info.gender;
+  if (Object.keys(patch).length === 0 && !dobConflict && !genderConflict) return null;
+  return (
+    <div className="rounded-lg border border-border bg-surface p-3 text-sm">
+      <p className="text-foreground">From the child&apos;s ID number: {describeSaId(info)}.</p>
+      {(dobConflict || genderConflict) && (
+        <p className="mt-1 text-danger">
+          That doesn&apos;t match the {dobConflict && genderConflict ? "date of birth and gender" : dobConflict ? "date of birth" : "gender"}{" "}
+          below. Please check which is right.
+        </p>
+      )}
+      {canManage && Object.keys(patch).length > 0 && (
+        <Button size="sm" variant="secondary" className="mt-2" disabled={saving} onClick={() => onFill(patch)}>
+          Fill in {patch.dateOfBirth && patch.gender ? "date of birth and gender" : patch.dateOfBirth ? "date of birth" : "gender"}
+        </Button>
+      )}
+    </div>
+  );
+}
+
 function GuardianCard({
   guardian,
   canManage,
   isBilling,
+  idGender,
   onUpdate,
   onDelete,
   onReveal,
@@ -126,6 +177,8 @@ function GuardianCard({
   guardian: Guardian;
   canManage: boolean;
   isBilling: boolean;
+  /** The sex on this guardian's SA ID number, if there's a valid one. */
+  idGender?: SaIdGender;
   onUpdate: (id: string, patch: Partial<Guardian>) => Promise<boolean>;
   onDelete: (id: string) => Promise<void>;
   onReveal: (id: string) => Promise<string | null | undefined>;
@@ -227,6 +280,29 @@ function GuardianCard({
                   onReveal={() => onReveal(guardian.id)}
                 />
               </div>
+              {idGender && canManage && isGenericRelationship(guardian.relationship) && (
+                <p className="mt-1 text-sm text-foreground">
+                  Their ID number is a {idGender === "FEMALE" ? "woman's" : "man's"}.{" "}
+                  <button
+                    type="button"
+                    className="text-brand underline underline-offset-2"
+                    disabled={saving}
+                    onClick={async () => {
+                      setSaving(true);
+                      await onUpdate(guardian.id, { relationship: relationshipForGender(idGender) });
+                      setSaving(false);
+                    }}
+                  >
+                    Mark as the {relationshipForGender(idGender).toLowerCase()}
+                  </button>
+                </p>
+              )}
+              {idGender && relationshipConflictsWithGender(guardian.relationship, idGender) && (
+                <p className="mt-1 text-sm text-danger">
+                  Their ID number is a {idGender === "FEMALE" ? "woman's" : "man's"}, but they&apos;re marked as the{" "}
+                  {guardian.relationship.trim().toLowerCase()}. Please check.
+                </p>
+              )}
               {canManage && (
                 <div className="mt-2 flex flex-wrap gap-3 text-sm">
                   <button type="button" className="text-brand underline underline-offset-2" onClick={() => setEditing(true)}>
@@ -281,6 +357,10 @@ function FullChildProfile() {
   const [saving, setSaving] = useState(false);
   const [error, setError] = useState<string | null>(null);
   const [notice, setNotice] = useState<string | null>(null);
+  // What the SA ID numbers say (lib/saIdHints.ts) and, after an edit, what
+  // they filled in or disagreed with.
+  const [idHints, setIdHints] = useState<IdHints | null>(null);
+  const [idNotes, setIdNotes] = useState<string[]>([]);
 
   const [dateOfBirth, setDateOfBirth] = useState("");
   const [showAddGuardian, setShowAddGuardian] = useState(false);
@@ -310,6 +390,7 @@ function FullChildProfile() {
     const data = await childRes.json().catch(() => ({}));
     if (childRes.ok) {
       setChild(data.child);
+      setIdHints(data.idHints ?? null);
       setDateOfBirth(data.child.dateOfBirth ? data.child.dateOfBirth.slice(0, 10) : "");
     } else {
       setError(data.error ?? "This child's profile couldn't be loaded. Please refresh the page.");
@@ -541,12 +622,31 @@ function FullChildProfile() {
             canViewMoney={canViewMoney}
             canChangeDates={role !== "TEACHER"}
             currencyCode={currencyCode}
-            onSaved={load}
+            onSaved={(notes) => {
+              setIdNotes(notes ?? []);
+              load();
+            }}
           />
         </div>
       )}
 
       {error && <p className="mb-4 text-sm text-danger">{error}</p>}
+      {idNotes.length > 0 && (
+        <Card as="div" className="mb-4 flex items-start justify-between gap-3 p-4">
+          <ul className="flex flex-col gap-1 text-sm text-foreground">
+            {idNotes.map((n) => (
+              <li key={n}>{n}</li>
+            ))}
+          </ul>
+          <button
+            type="button"
+            onClick={() => setIdNotes([])}
+            className="min-h-11 px-2 text-sm text-muted-foreground hover:text-foreground"
+          >
+            Dismiss
+          </button>
+        </Card>
+      )}
 
       {/* Allergies + emergency contact (Dylan, 28 Sept 2026): what staff need
           in a hurry, so it sits above everything else. Edited via "Edit
@@ -636,6 +736,16 @@ function FullChildProfile() {
               round
               onChange={(dataUrl) => patchChild({ photoImage: dataUrl, photoConsentGiven: true })}
             />
+            {idHints?.child && (
+              <IdBirthHint
+                info={idHints.child}
+                dateOfBirth={child.dateOfBirth}
+                gender={child.gender}
+                canManage={canManage}
+                saving={saving}
+                onFill={(patch) => patchChild(patch)}
+              />
+            )}
             <div>
               <Label>Date of birth</Label>
               <Input
@@ -745,6 +855,7 @@ function FullChildProfile() {
               guardian={g}
               canManage={canManage}
               isBilling={g.id === billingGuardianId}
+              idGender={idHints?.guardians[g.id]}
               onUpdate={updateGuardian}
               onDelete={deleteGuardian}
               onReveal={revealGuardianId}

@@ -12,6 +12,58 @@
 import { useState } from "react";
 import { Button, Card, Input, Label, Select } from "@/components/ui";
 import { formatCents } from "@/lib/formatMoney";
+import { SaIdHint } from "@/components/SaIdHint";
+import { pickBillingGuardianId } from "@/lib/billingContact";
+import { isGenericRelationship, parseSaId, relationshipForGender } from "@/lib/saId";
+
+// Parents/guardians on file (Centre profile only). With these, Edit details
+// also edits the parents' basics (Dylan, 30 Nov 2026: children were added
+// with just a name, and the parents' details are filled in later from the
+// paper forms) -- name, phone, email, ID number, occupation, address.
+export type EditableGuardian = {
+  id: string;
+  relationship: string;
+  firstName: string;
+  lastName: string;
+  idNumber: string | null; // masked
+  occupation: string | null;
+  phone: string | null;
+  email: string | null;
+  address: string | null;
+};
+
+type GuardianForm = {
+  key: string;
+  id?: string;
+  relationship: string;
+  /** The relationship was set from the ID number, so a new ID may change it. */
+  relAuto: boolean;
+  firstName: string;
+  lastName: string;
+  phone: string;
+  email: string;
+  idNumber: string; // a NEW number; blank keeps what's on file
+  idOnFile: string | null;
+  occupation: string;
+  address: string;
+};
+
+function guardianForm(g?: EditableGuardian): GuardianForm {
+  return {
+    key: g?.id ?? `new-${Math.random().toString(36).slice(2)}`,
+    id: g?.id,
+    relationship: g?.relationship ?? "",
+    relAuto: false,
+    firstName: g?.firstName ?? "",
+    lastName: g?.lastName ?? "",
+    phone: g?.phone ?? "",
+    email: g?.email ?? "",
+    idNumber: "",
+    idOnFile: g?.idNumber ?? null,
+    occupation: g?.occupation ?? "",
+    address: g?.address ?? "",
+  };
+}
 
 export type EditableChild = {
   id: string;
@@ -28,6 +80,10 @@ export type EditableChild = {
   emergencyContactName?: string | null;
   emergencyContactRelationship?: string | null;
   emergencyContactPhone?: string | null;
+  guardians?: EditableGuardian[];
+  parentName?: string;
+  parentPhone?: string | null;
+  parentEmail?: string | null;
 };
 
 type Preview = {
@@ -56,7 +112,8 @@ export function EditChildDetails({
    *  only, not teachers (the server enforces this too). */
   canChangeDates: boolean;
   currencyCode: string;
-  onSaved: () => void;
+  /** notes: what a new SA ID number filled in or disagreed with. */
+  onSaved: (notes?: string[]) => void;
 }) {
   const [open, setOpen] = useState(false);
   const [classes, setClasses] = useState<{ id: string; name: string }[]>([]);
@@ -65,6 +122,104 @@ export function EditChildDetails({
   const [error, setError] = useState<string | null>(null);
   const [preview, setPreview] = useState<{ patch: Record<string, unknown>; result: Preview } | null>(null);
   const set = (patch: Partial<typeof f>) => setF((prev) => ({ ...prev, ...patch }));
+  const editsGuardians = child.guardians !== undefined;
+  const [guardians, setGuardians] = useState<GuardianForm[]>([]);
+  const setGuardian = (key: string, patch: Partial<GuardianForm>) =>
+    setGuardians((prev) => prev.map((g) => (g.key === key ? { ...g, ...patch } : g)));
+
+  const billingId = pickBillingGuardianId(child.guardians ?? [], {
+    parentName: child.parentName ?? "",
+    parentPhone: child.parentPhone ?? null,
+    parentEmail: child.parentEmail ?? null,
+  });
+  const noGuardiansYet = (child.guardians ?? []).length === 0;
+
+  function initialGuardians(): GuardianForm[] {
+    const list = child.guardians ?? [];
+    // The fees & reminders parent first.
+    const sorted = [...list].sort((a, b) => Number(b.id === billingId) - Number(a.id === billingId));
+    return sorted.length > 0 ? sorted.map(guardianForm) : [guardianForm()];
+  }
+
+  function setGuardianId(g: GuardianForm, value: string) {
+    const info = parseSaId(value);
+    const patch: Partial<GuardianForm> = { idNumber: value };
+    // A valid SA ID says mother or father, unless staff typed something
+    // more specific (Grandmother, Legal guardian, ...).
+    if (info && (isGenericRelationship(g.relationship) || g.relAuto)) {
+      patch.relationship = relationshipForGender(info.gender);
+      patch.relAuto = true;
+    }
+    setGuardian(g.key, patch);
+  }
+
+  /** What to send for each parent/guardian that changed; a string is an error. */
+  function guardianChanges(): { g: GuardianForm; body: Record<string, unknown> }[] | string {
+    const out: { g: GuardianForm; body: Record<string, unknown> }[] = [];
+    for (const [i, g] of guardians.entries()) {
+      const n = i + 1;
+      const original = g.id ? child.guardians?.find((x) => x.id === g.id) : undefined;
+      const typed = [g.firstName, g.lastName, g.phone, g.email, g.idNumber, g.occupation, g.address].some((v) => v.trim());
+      if (!original && !typed) continue; // an empty new row
+      if (!g.firstName.trim() || !g.lastName.trim()) return `Parent/guardian ${n}: please add a first name and surname.`;
+      const body: Record<string, unknown> = {};
+      const fields: [string, string, string | null | undefined][] = [
+        ["relationship", g.relationship.trim() || "Parent", original?.relationship],
+        ["firstName", g.firstName.trim(), original?.firstName],
+        ["lastName", g.lastName.trim(), original?.lastName],
+        ["phone", g.phone.trim(), original?.phone],
+        ["email", g.email.trim(), original?.email],
+        ["occupation", g.occupation.trim(), original?.occupation],
+        ["address", g.address.trim(), original?.address],
+      ];
+      for (const [key, next, current] of fields) {
+        if (next !== (current ?? "")) body[key] = next;
+      }
+      if (g.idNumber.trim()) body.idNumber = g.idNumber.trim();
+      if (Object.keys(body).length > 0) out.push({ g, body });
+    }
+    return out;
+  }
+
+  /** Saves the parents/guardians; returns any notes for the page. */
+  async function saveGuardians(changes: { g: GuardianForm; body: Record<string, unknown> }[]): Promise<string[]> {
+    const notes: string[] = [];
+    for (const { g, body } of changes) {
+      const base = `/api/organizations/${organizationId}/children/${child.id}/guardians`;
+      const res = await fetch(g.id ? `${base}/${g.id}` : base, {
+        method: g.id ? "PATCH" : "POST",
+        headers: { "Content-Type": "application/json" },
+        body: JSON.stringify(body),
+      });
+      const data = await res.json().catch(() => ({}));
+      if (!res.ok) {
+        const firstIssue = data?.issues?.fieldErrors
+          ? Object.entries(data.issues.fieldErrors as Record<string, string[]>)[0]
+          : null;
+        throw new Error(
+          `${g.firstName.trim() || "Parent/guardian"}: ${firstIssue ? `${firstIssue[0]}: ${firstIssue[1][0]}` : data.error ?? "couldn't be saved. Please try again."}`
+        );
+      }
+      // Saved: a retry after a later failure must not add this one twice.
+      if (!g.id && data.guardian?.id) {
+        setGuardian(g.key, { id: data.guardian.id });
+        // The child's very first parent becomes the fees & reminders contact.
+        if (noGuardiansYet && g === guardians[0]) {
+          const r = await fetch(`${base}/${data.guardian.id}/billing-contact`, { method: "POST" });
+          if (!r.ok) {
+            const d = await r.json().catch(() => ({}));
+            notes.push(d.error ?? "Saved, but fees & reminders still go to the old contact. Use “Use for fees & reminders” on the profile.");
+          }
+        }
+      }
+      if (data.billingWarning) notes.push(data.billingWarning);
+      const relationship = data.guardian?.relationship as string | undefined;
+      if (relationship && relationship !== (body.relationship ?? g.relationship) && ["Mother", "Father"].includes(relationship)) {
+        notes.push(`${g.firstName.trim()} is now marked as the ${relationship.toLowerCase()}, from their ID number.`);
+      }
+    }
+    return notes;
+  }
 
   function initial(c: EditableChild) {
     return {
@@ -86,6 +241,7 @@ export function EditChildDetails({
 
   async function openForm() {
     setF(initial(child));
+    setGuardians(initialGuardians());
     setError(null);
     setPreview(null);
     setOpen(true);
@@ -157,7 +313,7 @@ export function EditChildDetails({
         : null;
       throw new Error(firstIssue ? `${firstIssue[0]}: ${firstIssue[1][0]}` : data.error ?? "Those changes couldn't be saved. Please try again.");
     }
-    return data;
+    return data as { idNotes?: string[] };
   }
 
   async function save(e: React.FormEvent) {
@@ -168,12 +324,23 @@ export function EditChildDetails({
       setError(patch);
       return;
     }
-    if (Object.keys(patch).length === 0) {
+    const gChanges = guardianChanges();
+    if (typeof gChanges === "string") {
+      setError(gChanges);
+      return;
+    }
+    if (Object.keys(patch).length === 0 && gChanges.length === 0) {
       setOpen(false);
       return;
     }
     setSaving(true);
     try {
+      if (Object.keys(patch).length === 0) {
+        const notes = await saveGuardians(gChanges);
+        setOpen(false);
+        onSaved(notes);
+        return;
+      }
       const affectsFees = ["categoryId", "enrollmentDate", "exitDate", "feeOverrideCents"].some((k) => k in patch);
       if (affectsFees) {
         const { preview: result } = (await send(patch, true)) as { preview: Preview };
@@ -182,9 +349,9 @@ export function EditChildDetails({
           return;
         }
       }
-      await send(patch, false);
+      const notes = await saveAll(patch);
       setOpen(false);
-      onSaved();
+      onSaved(notes);
     } catch (err) {
       setError(err instanceof Error ? err.message : "Those changes couldn't be saved.");
     } finally {
@@ -192,15 +359,24 @@ export function EditChildDetails({
     }
   }
 
+  // Parents first, so a new parent ID number on the child record can mark
+  // the right one as mother/father; then the child.
+  async function saveAll(patch: Record<string, unknown>): Promise<string[]> {
+    const gChanges = guardianChanges();
+    const notes = typeof gChanges === "string" ? [] : await saveGuardians(gChanges);
+    const saved = await send(patch, false);
+    return [...notes, ...(saved.idNotes ?? [])];
+  }
+
   async function confirmSave() {
     if (!preview) return;
     setSaving(true);
     setError(null);
     try {
-      await send(preview.patch, false);
+      const notes = await saveAll(preview.patch);
       setPreview(null);
       setOpen(false);
-      onSaved();
+      onSaved(notes);
     } catch (err) {
       setError(err instanceof Error ? err.message : "Those changes couldn't be saved.");
     } finally {
@@ -338,7 +514,9 @@ export function EditChildDetails({
                 value={f.childIdNumber}
                 onChange={(e) => set({ childIdNumber: e.target.value })}
               />
+              <SaIdHint value={f.childIdNumber} note="fills in date of birth and gender if they're blank" />
             </Field>
+            {!editsGuardians && (
             <Field label="Parent's ID number" id="ed-pid">
               <Input
                 id="ed-pid"
@@ -347,9 +525,94 @@ export function EditChildDetails({
                 value={f.parentIdNumber}
                 onChange={(e) => set({ parentIdNumber: e.target.value })}
               />
+              <SaIdHint value={f.parentIdNumber} note="a parent listed only as “Parent” becomes the mother or father" />
             </Field>
+            )}
           </div>
-          <div className="grid gap-3 sm:grid-cols-2">
+          {editsGuardians &&
+            guardians.map((g, i) => (
+              <fieldset key={g.key} className="grid gap-3 border-t border-border pt-4 sm:grid-cols-2">
+                <legend className="font-display mb-2 text-sm font-semibold text-foreground">
+                  Parent / guardian {i + 1}
+                  {(g.id ? g.id === billingId : noGuardiansYet && i === 0) && (
+                    <span className="font-normal text-muted-foreground"> (fees &amp; reminders)</span>
+                  )}
+                </legend>
+                <Field label="First name" id={`ed-g${i}-first`}>
+                  <Input
+                    id={`ed-g${i}-first`}
+                    value={g.firstName}
+                    onChange={(e) => setGuardian(g.key, { firstName: e.target.value })}
+                  />
+                </Field>
+                <Field label="Surname" id={`ed-g${i}-last`}>
+                  <Input
+                    id={`ed-g${i}-last`}
+                    value={g.lastName}
+                    onChange={(e) => setGuardian(g.key, { lastName: e.target.value })}
+                  />
+                </Field>
+                <Field label="Relationship" id={`ed-g${i}-rel`}>
+                  <Input
+                    id={`ed-g${i}-rel`}
+                    value={g.relationship}
+                    placeholder="Mother, Father, Grandmother…"
+                    onChange={(e) => setGuardian(g.key, { relationship: e.target.value, relAuto: false })}
+                  />
+                </Field>
+                <Field label="Phone" id={`ed-g${i}-phone`}>
+                  <Input
+                    id={`ed-g${i}-phone`}
+                    type="tel"
+                    inputMode="tel"
+                    placeholder="082 123 4567"
+                    value={g.phone}
+                    onChange={(e) => setGuardian(g.key, { phone: e.target.value })}
+                  />
+                </Field>
+                <Field label="Email" id={`ed-g${i}-email`}>
+                  <Input
+                    id={`ed-g${i}-email`}
+                    type="email"
+                    value={g.email}
+                    onChange={(e) => setGuardian(g.key, { email: e.target.value })}
+                  />
+                </Field>
+                <Field label="ID number" id={`ed-g${i}-id`}>
+                  <Input
+                    id={`ed-g${i}-id`}
+                    autoComplete="off"
+                    placeholder={g.idOnFile ? `On file: ${g.idOnFile}` : "Not on file"}
+                    value={g.idNumber}
+                    onChange={(e) => setGuardianId(g, e.target.value)}
+                  />
+                  <SaIdHint value={g.idNumber} />
+                </Field>
+                <Field label="Occupation / where they work" id={`ed-g${i}-occ`}>
+                  <Input
+                    id={`ed-g${i}-occ`}
+                    value={g.occupation}
+                    onChange={(e) => setGuardian(g.key, { occupation: e.target.value })}
+                  />
+                </Field>
+                <Field label="Address (only if different from the child's)" id={`ed-g${i}-addr`}>
+                  <Input
+                    id={`ed-g${i}-addr`}
+                    value={g.address}
+                    onChange={(e) => setGuardian(g.key, { address: e.target.value })}
+                  />
+                </Field>
+              </fieldset>
+            ))}
+          {editsGuardians && guardians.length < 2 && (
+            <div>
+              <Button type="button" variant="secondary" size="sm" onClick={() => setGuardians((prev) => [...prev, guardianForm()])}>
+                Add another parent/guardian
+              </Button>
+            </div>
+          )}
+
+          <div className="grid gap-3 border-t border-border pt-4 sm:grid-cols-2">
             <div className="sm:col-span-2">
               <Field label="Home address" id="ed-addr">
                 <Input
@@ -391,8 +654,10 @@ export function EditChildDetails({
           <p className="text-xs text-muted-foreground">
             The emergency contact must be someone other than the child&apos;s parents/guardians.
             Leave the ID fields blank to keep what&apos;s on file, or type a new number to replace it. Changes show
-            on both Centre Management and Accounting. Parent contact details are edited under the guardians on the
-            child&apos;s Centre profile.
+            on both Centre Management and Accounting.
+            {editsGuardians
+              ? " Statements, fee reminders and absence emails go to the parent marked “fees & reminders”."
+              : " Parent contact details are edited under the guardians on the child's Centre profile."}
           </p>
 
           {error && <p className="rounded-lg border border-danger/30 bg-danger/5 p-3 text-sm text-danger">{error}</p>}

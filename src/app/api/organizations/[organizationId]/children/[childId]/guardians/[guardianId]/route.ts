@@ -1,3 +1,4 @@
+import { relationshipFromId } from "@/lib/saId";
 import { NextRequest, NextResponse } from "next/server";
 import { db } from "@/lib/db";
 import { requireMembership } from "@/lib/tenant";
@@ -75,7 +76,12 @@ export async function PATCH(req: NextRequest, { params }: Params) {
     const guardian = await db.guardian.update({
       where: { id: guardianId },
       data: {
-        relationship: body.relationship ?? undefined,
+        // A new SA ID number on a guardian whose relationship is still a
+        // generic "Parent" makes it Mother/Father (lib/saId.ts).
+        relationship:
+          (body.idNumber ? relationshipFromId(body.relationship ?? existing.relationship, body.idNumber) : null) ??
+          body.relationship ??
+          undefined,
         firstName: body.firstName ?? undefined,
         lastName: body.lastName ?? undefined,
         idNumber: body.idNumber === undefined ? undefined : body.idNumber,

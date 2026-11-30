@@ -1,3 +1,4 @@
+import { parseSaId, relationshipFromId } from "@/lib/saId";
 import { NextRequest, NextResponse } from "next/server";
 import { db } from "@/lib/db";
 import { requireMembership } from "@/lib/tenant";
@@ -171,6 +172,7 @@ export async function POST(req: NextRequest, { params }: Params) {
     // should roll back the child creation too rather than leave an orphan.
     // In the order sent, so the form can attach each parent's ID document.
     const guardianIds: string[] = [];
+    const fromChildId = parseSaId(body.childIdNumber);
     const child = await db.$transaction(async (tx) => {
       const created = await tx.child.create({
         data: {
@@ -184,8 +186,9 @@ export async function POST(req: NextRequest, { params }: Params) {
           enrollmentDate: body.enrollmentDate,
           exitDate: body.exitDate ?? null,
           feeOverrideCents: body.feeOverrideCents ?? null,
-          dateOfBirth: body.dateOfBirth ?? null,
-          gender: body.gender ?? null,
+          // Blank date of birth/gender + a valid SA ID: read them off the ID.
+          dateOfBirth: body.dateOfBirth ?? (fromChildId ? new Date(fromChildId.dateOfBirth) : null),
+          gender: body.gender ?? fromChildId?.gender ?? null,
           childIdNumber: body.childIdNumber ?? null,
           parentIdNumber: body.parentIdNumber ?? null,
           allergies: body.allergies ?? null,
@@ -202,7 +205,7 @@ export async function POST(req: NextRequest, { params }: Params) {
           data: {
             organizationId,
             childId: created.id,
-            relationship: g.relationship,
+            relationship: relationshipFromId(g.relationship, g.idNumber) ?? g.relationship,
             firstName: g.firstName,
             lastName: g.lastName,
             idNumber: g.idNumber ?? null,

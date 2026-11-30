@@ -1,3 +1,4 @@
+import { relationshipFromId } from "@/lib/saId";
 import { NextRequest, NextResponse } from "next/server";
 import { db } from "@/lib/db";
 import { requireMembership } from "@/lib/tenant";
@@ -83,7 +84,8 @@ export async function POST(req: NextRequest, { params }: Params) {
       data: {
         organizationId,
         childId,
-        relationship: body.relationship,
+        // A generic "Parent" with a valid SA ID becomes Mother/Father.
+        relationship: relationshipFromId(body.relationship, body.idNumber) ?? body.relationship,
         firstName: body.firstName,
         lastName: body.lastName,
         idNumber: body.idNumber ?? null,

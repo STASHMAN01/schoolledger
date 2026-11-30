@@ -9,13 +9,15 @@
 // emergency contact must be someone other than the parents
 // (lib/emergencyContact.ts). A photo is added on the profile afterwards; a
 // child missing core details is flagged "incomplete".
-import { useEffect, useState } from "react";
+import { useEffect, useRef, useState } from "react";
 import { Button, Card, Input, Label, Select } from "@/components/ui";
 import { todayLocal } from "@/lib/date";
 import { emergencyContactProblem } from "@/lib/emergencyContact";
 import { ExtraPhonesField, cleanExtraPhones } from "@/components/ExtraPhonesField";
 import { FormDocumentSlot } from "@/components/FormDocumentSlot";
 import { DOCUMENT_TYPES, normaliseRequired } from "@/lib/documents";
+import { isGenericRelationship, parseSaId, relationshipForGender } from "@/lib/saId";
+import { SaIdHint } from "@/components/SaIdHint";
 
 // Documents picked on the form, uploaded right after the child is created.
 type PickedDoc = { type: string; guardianIndex?: number; dataUrl: string; fileName: string };
@@ -95,6 +97,39 @@ export function AddChildForm({
   const [saving, setSaving] = useState(false);
   const [error, setError] = useState<string | null>(null);
   const set = (patch: Partial<typeof f>) => setF((prev) => ({ ...prev, ...patch }));
+
+  // SA ID numbers fill in the rest (lib/saId.ts). A field is only filled
+  // if it's blank or still holds what an earlier ID filled in, so a value
+  // staff chose themselves is never overwritten.
+  const auto = useRef<{ dob?: string; gender?: string; g?: string; g2?: string }>({});
+  const relTouched = useRef({ g: false, g2: false });
+  function setChildId(value: string) {
+    const info = parseSaId(value);
+    const patch: Partial<typeof f> = { childIdNumber: value };
+    if (info) {
+      if (!f.dateOfBirth || f.dateOfBirth === auto.current.dob) {
+        patch.dateOfBirth = info.dateOfBirth;
+        auto.current.dob = info.dateOfBirth;
+      }
+      if (!f.gender || f.gender === auto.current.gender) {
+        patch.gender = info.gender;
+        auto.current.gender = info.gender;
+      }
+    }
+    set(patch);
+  }
+  function setGuardianId(which: "g" | "g2", value: string) {
+    const info = parseSaId(value);
+    const relKey = which === "g" ? "gRelationship" : "g2Relationship";
+    const current = f[relKey];
+    const patch: Partial<typeof f> = which === "g" ? { gIdNumber: value } : { g2IdNumber: value };
+    if (info && (!relTouched.current[which] || isGenericRelationship(current) || current === auto.current[which])) {
+      const rel = relationshipForGender(info.gender);
+      patch[relKey] = rel;
+      auto.current[which] = rel;
+    }
+    set(patch);
+  }
 
   // One upload line per required document; a parent's ID once per parent.
   function documentSlots(withSecond: boolean) {
@@ -354,7 +389,8 @@ export function AddChildForm({
           </Field>
           {!quick && (<>
           <Field label="Child's ID / birth certificate number" id="ac-cid">
-            <Input id="ac-cid" value={f.childIdNumber} onChange={(e) => set({ childIdNumber: e.target.value })} />
+            <Input id="ac-cid" value={f.childIdNumber} onChange={(e) => setChildId(e.target.value)} />
+            <SaIdHint value={f.childIdNumber} note="fills in date of birth and gender" />
           </Field>
           <div className="sm:col-span-2">
             <Field label="Home address" id="ac-addr">
@@ -389,7 +425,10 @@ export function AddChildForm({
               id="ac-rel"
               value={f.gRelationship}
               placeholder="Mother, Father, Grandmother…"
-              onChange={(e) => set({ gRelationship: e.target.value })}
+              onChange={(e) => {
+                relTouched.current.g = true;
+                set({ gRelationship: e.target.value });
+              }}
             />
           </Field>
           <div className="hidden sm:block" />
@@ -414,7 +453,8 @@ export function AddChildForm({
             <Input id="ac-gemail" type="email" value={f.gEmail} onChange={(e) => set({ gEmail: e.target.value })} />
           </Field>
           <Field label="ID number" id="ac-gid">
-            <Input id="ac-gid" value={f.gIdNumber} onChange={(e) => set({ gIdNumber: e.target.value })} />
+            <Input id="ac-gid" value={f.gIdNumber} onChange={(e) => setGuardianId("g", e.target.value)} />
+            <SaIdHint value={f.gIdNumber} />
           </Field>
           <Field label="Occupation" id="ac-gocc">
             <Input id="ac-gocc" value={f.gOccupation} onChange={(e) => set({ gOccupation: e.target.value })} />
@@ -439,7 +479,10 @@ export function AddChildForm({
                 id="ac-g2rel"
                 value={f.g2Relationship}
                 placeholder="Father, Mother, Grandparent…"
-                onChange={(e) => set({ g2Relationship: e.target.value })}
+                onChange={(e) => {
+                  relTouched.current.g2 = true;
+                  set({ g2Relationship: e.target.value });
+                }}
               />
             </Field>
             <div className="flex items-end justify-end">
@@ -475,7 +518,8 @@ export function AddChildForm({
               <Input id="ac-g2email" type="email" value={f.g2Email} onChange={(e) => set({ g2Email: e.target.value })} />
             </Field>
             <Field label="ID number" id="ac-g2id">
-              <Input id="ac-g2id" value={f.g2IdNumber} onChange={(e) => set({ g2IdNumber: e.target.value })} />
+              <Input id="ac-g2id" value={f.g2IdNumber} onChange={(e) => setGuardianId("g2", e.target.value)} />
+              <SaIdHint value={f.g2IdNumber} />
             </Field>
             <Field label="Occupation" id="ac-g2occ">
               <Input id="ac-g2occ" value={f.g2Occupation} onChange={(e) => set({ g2Occupation: e.target.value })} />
