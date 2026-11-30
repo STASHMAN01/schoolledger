@@ -6,12 +6,12 @@
 // certificates, green ID books, smart ID cards.
 //
 // Everything happens in this browser tab: the photo is never uploaded or
-// saved, and nothing is logged. The only downloads are the reading model
-// itself (PaddleOCR, open source, fetched from Hugging Face the first time)
-// and its runtime (onnxruntime-web, from jsDelivr). Platform admins only
-// (the /platform layout checks).
-import { useRef, useState } from "react";
-import { Badge, Button, Card, Label, PageHeader, Select } from "@/components/ui";
+// saved, and nothing is logged. The scanner (PaddleOCR, open source) is
+// served by Crechely itself and kept on the device after the first use
+// (src/lib/ocr/assets.ts). Platform admins only (the /platform layout checks).
+import { useEffect, useRef, useState } from "react";
+import { Badge, Button, Card, Label, PageHeader } from "@/components/ui";
+import { loadScanner, scannerIsDownloaded } from "@/lib/ocr/assets";
 import {
   findSaIdNumbers,
   labelledFields,
@@ -21,13 +21,6 @@ import {
   type SmartIdBarcode,
 } from "@/lib/ocr/documentFields";
 import { describeSaId } from "@/lib/saId";
-
-type ModelChoice = "v5-en-mobile" | "v6-small";
-
-const MODEL_LABELS: Record<ModelChoice, string> = {
-  "v5-en-mobile": "PP-OCRv5 English mobile (smaller, English only)",
-  "v6-small": "PP-OCRv6 small (newer, bigger download)",
-};
 
 type Line = { text: string; confidence: number };
 
@@ -52,14 +45,27 @@ const FIELD_LABELS: Record<LabelledField, string> = {
 const MAX_SIDE = 2000;
 
 export default function OcrTestPage() {
-  const [model, setModel] = useState<ModelChoice>("v5-en-mobile");
+  // "ready" once the scanner has loaded; it starts loading as soon as the
+  // page opens so it's usually ready by the time a photo is picked.
+  const [scannerState, setScannerState] = useState<"loading" | "ready" | "failed">("loading");
+  const [firstDownload, setFirstDownload] = useState(false);
   const [preview, setPreview] = useState<string | null>(null);
   const [status, setStatus] = useState<string | null>(null);
   const [error, setError] = useState<string | null>(null);
   const [result, setResult] = useState<Result | null>(null);
   const canvasRef = useRef<HTMLCanvasElement | null>(null);
-  // One loaded reader per model, kept for the life of the tab.
-  const services = useRef<Partial<Record<ModelChoice, { recognize: (c: HTMLCanvasElement) => Promise<{ lines: { text: string; confidence: number }[][] }> }>>>({});
+
+  useEffect(() => {
+    let cancelled = false;
+    scannerIsDownloaded().then((saved) => !cancelled && setFirstDownload(!saved));
+    loadScanner().then(
+      () => !cancelled && setScannerState("ready"),
+      () => !cancelled && setScannerState("failed")
+    );
+    return () => {
+      cancelled = true;
+    };
+  }, []);
 
   async function loadImage(file: File) {
     setError(null);
@@ -78,22 +84,6 @@ export default function OcrTestPage() {
     canvas.height = Math.round(img.naturalHeight * scale);
     canvas.getContext("2d", { willReadFrequently: true })!.drawImage(img, 0, 0, canvas.width, canvas.height);
     canvasRef.current = canvas;
-  }
-
-  async function getService(choice: ModelChoice) {
-    const cached = services.current[choice];
-    if (cached) return cached;
-    setStatus("Downloading the reading model (first time only, can take a minute on mobile data)…");
-    const lib = await import("ppu-paddle-ocr/web");
-    const service = new lib.PaddleOcrService({
-      model: choice === "v6-small" ? lib.V6_SMALL_MODEL : lib.V5_EN_MOBILE_MODEL,
-    });
-    await service.initialize();
-    const wrapped = {
-      recognize: (c: HTMLCanvasElement) => service.recognize(c),
-    };
-    services.current[choice] = wrapped;
-    return wrapped;
   }
 
   async function readBarcode(canvas: HTMLCanvasElement): Promise<string | null> {
@@ -124,7 +114,9 @@ export default function OcrTestPage() {
     setResult(null);
     try {
       const barcodeText = await readBarcode(canvas);
-      const service = await getService(model);
+      if (scannerState !== "ready") setStatus("Getting the scanner ready…");
+      const service = await loadScanner();
+      setScannerState("ready");
       setStatus("Reading the document…");
       const started = performance.now();
       const ocr = await service.recognize(canvas);
@@ -145,7 +137,7 @@ export default function OcrTestPage() {
       });
     } catch (err) {
       setError(
-        `Couldn't read it: ${err instanceof Error ? err.message : String(err)}. If this is the first run, check the connection (the model has to download once).`
+        `Couldn't read it: ${err instanceof Error ? err.message : String(err)}`
       );
     } finally {
       setStatus(null);
@@ -178,16 +170,15 @@ export default function OcrTestPage() {
             }}
           />
         </div>
-        <div className="flex flex-col gap-1">
-          <Label htmlFor="ocr-model">Reading model</Label>
-          <Select id="ocr-model" value={model} onChange={(e) => setModel(e.target.value as ModelChoice)}>
-            {Object.entries(MODEL_LABELS).map(([value, label]) => (
-              <option key={value} value={value}>
-                {label}
-              </option>
-            ))}
-          </Select>
-        </div>
+        <p className="text-xs text-muted-foreground">
+          {scannerState === "ready"
+            ? "Scanner ready."
+            : scannerState === "failed"
+              ? "The scanner couldn't load. Check the connection and refresh the page."
+              : firstDownload
+                ? "Getting the scanner ready. The first time on this phone takes a little longer; after that it's saved on the phone."
+                : "Getting the scanner ready…"}
+        </p>
         {preview && (
           // eslint-disable-next-line @next/next/no-img-element -- local blob: URL, never uploaded
           <img src={preview} alt="The document photo" className="max-h-80 w-auto self-start rounded-lg border border-border" />

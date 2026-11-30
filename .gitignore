@@ -47,3 +47,6 @@ next-env.d.ts
 
 # Claude helper worktrees (local only)
 .claude/worktrees/
+
+# document scanner files, downloaded at install (scripts/fetch-ocr-assets.mjs)
+/public/ocr/

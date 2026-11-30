@@ -102,6 +102,11 @@ export const PUBLIC_PATHS = [
   // account yet, so both must be reachable signed out.
   "/download",
   "/api/download",
+  // Document scanner program files (public/ocr/, downloaded at install by
+  // scripts/fetch-ocr-assets.mjs): the open-source reading model and its
+  // runtime. No personal data. Public so the parent online form can use the
+  // scanner later, and so phones can cache them.
+  "/ocr",
 ];
 
 // Areas that genuinely require a session. Everything outside these is

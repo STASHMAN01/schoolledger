@@ -10,6 +10,12 @@ const nextConfig: NextConfig = {
   async headers() {
     return [
       {
+        // Document scanner files (scripts/fetch-ocr-assets.mjs). Versioned
+        // folder, so they can be cached for a year: phones download once.
+        source: "/ocr/:path*",
+        headers: [{ key: "Cache-Control", value: "public, max-age=31536000, immutable" }],
+      },
+      {
         source: "/sw.js",
         headers: [
           { key: "Cache-Control", value: "no-cache, no-store, must-revalidate" },

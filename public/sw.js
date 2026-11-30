@@ -10,6 +10,12 @@
 //
 // If you add anything to PRECACHE it must also be a public path
 // (src/lib/publicPaths.ts); publicPaths.test.ts checks this.
+//
+// The one other cache on the device is the document scanner's
+// ("crechely-scanner-v*", src/lib/ocr/assets.ts): the open-source reading
+// model, written by the page, never by this worker, and never anything
+// personal. "activate" below leaves it alone so phones don't have to
+// download the scanner again whenever this file changes.
 const CACHE = "crechely-offline-v1";
 const PRECACHE = ["/offline.html"];
 
@@ -26,7 +32,11 @@ self.addEventListener("activate", (event) => {
   event.waitUntil(
     caches
       .keys()
-      .then((keys) => Promise.all(keys.filter((k) => k !== CACHE).map((k) => caches.delete(k))))
+      .then((keys) =>
+        Promise.all(
+          keys.filter((k) => k !== CACHE && !k.startsWith("crechely-scanner-")).map((k) => caches.delete(k))
+        )
+      )
       .then(() => self.clients.claim())
   );
 });
