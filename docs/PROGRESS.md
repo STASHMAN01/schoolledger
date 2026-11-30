@@ -1222,3 +1222,11 @@ Dylan: "The whole point of scanning is to do both": keep every photo as an onlin
 - `DocumentScanner` now hands back the photo too (JPEG, up to 2400px, under 2.5 MB; `documentPhotoDataUrl` in `src/lib/ocr/readDocument.ts`) with a "Keep this photo as" choice: any document type (guessed: a child on it = birth certificate, one adult = that parent's ID, with "whose ID" mother/father/other) or "Don't keep the photo". If no text could be read, the photo can still be kept ("Keep the photo").
 - Child profile (Edit details): scanned photos are listed as "Photos to keep (saved with your changes)", each removable, and uploaded on Save after the guardians are saved, so a parent's ID is linked to the right guardian (the one the scan filled, else the one marked Mother/Father, else the only one). Saved ones leave the list, so a retry doesn't duplicate. The profile's Documents list reloads after saving.
 - Parent online form: the photo is uploaded straight away (as the form's other uploads are) and fills the matching document slot, linked to the right parent by position; a photo already in that slot is kept too, not replaced. Submissions now send every upload on the form (`documentIds` from all uploads, max 20), not just the listed slots.
+
+## Fix: scanner failed instantly on the live site (30 Nov 2026)
+
+Dylan's first live scan (phone, child profile) failed in under a second with "No names or ID numbers could be read".
+
+- Cause: the default `onnxruntime-web` build (WebGPU-capable) loads `ort-wasm-simd-threaded.jsep.mjs`, which isn't hosted (only the plain `ort-wasm-simd-threaded.*` files are, see the self-hosting entry above). Reproduced locally in Chromium ("Failed to fetch dynamically imported module …jsep.mjs"). The scan test page had worked because it ran before self-hosting (files from jsDelivr then).
+- Fix: `next.config.ts` aliases every `onnxruntime-web` import (ours and ppu-paddle-ocr's) to the WebAssembly-only build `dist/ort.wasm.min.mjs` (webpack and turbopack). Checked: the runtime now starts locally, and the production bundle only references `ort-wasm-simd-threaded.mjs`.
+- `DocumentScanner` no longer reports a scanner failure as "nothing could be read": it says the scanner couldn't start, shows the reason, and still offers to keep the photo.

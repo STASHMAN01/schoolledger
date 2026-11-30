@@ -1,6 +1,22 @@
+import path from "node:path";
 import type { NextConfig } from "next";
 
+// The document scanner (src/lib/ocr/assets.ts) runs onnxruntime-web on plain
+// WebAssembly with the runtime files Crechely serves from /ocr/v1/. The
+// package's default build also carries WebGPU support and asks for a
+// different runtime file (ort-wasm-simd-threaded.jsep.*), which isn't
+// hosted -- that broke the first live scan. Point every import of
+// "onnxruntime-web" (ours and ppu-paddle-ocr's) at the WebAssembly-only build.
+const ORT_WASM_ONLY = path.join(process.cwd(), "node_modules/onnxruntime-web/dist/ort.wasm.min.mjs");
+
 const nextConfig: NextConfig = {
+  webpack(config) {
+    config.resolve.alias = { ...config.resolve.alias, "onnxruntime-web$": ORT_WASM_ONLY };
+    return config;
+  },
+  turbopack: {
+    resolveAlias: { "onnxruntime-web": "./node_modules/onnxruntime-web/dist/ort.wasm.min.mjs" },
+  },
   // The Accounting classes page used to live at /categories (24 Sept 2026:
   // renamed to /classes now that every screen says "class"). Old bookmarks
   // and links keep working.

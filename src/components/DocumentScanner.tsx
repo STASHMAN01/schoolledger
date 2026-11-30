@@ -53,6 +53,8 @@ export function DocumentScanner({
   const [status, setStatus] = useState<string | null>(null);
   const [found, setFound] = useState<Found[] | null>(null);
   const [error, setError] = useState<string | null>(null);
+  // Set when the scanner itself failed (not "nothing found"), with the reason.
+  const [scanFailed, setScanFailed] = useState<string | null>(null);
   // The photo to keep, and what it is.
   const [photo, setPhoto] = useState<{ dataUrl: string; fileName: string } | null>(null);
   const [keepAs, setKeepAs] = useState("BIRTH_CERTIFICATE");
@@ -64,6 +66,7 @@ export function DocumentScanner({
     setStatus(null);
     setFound(null);
     setError(null);
+    setScanFailed(null);
     setPhoto(null);
     if (inputRef.current) inputRef.current.value = "";
   }
@@ -72,6 +75,7 @@ export function DocumentScanner({
     if (!file) return;
     setFound(null);
     setError(null);
+    setScanFailed(null);
     setPhoto(null);
     const fileName = file.name || "scan.jpg";
     try {
@@ -94,8 +98,9 @@ export function DocumentScanner({
         setKeepAs("BIRTH_CERTIFICATE");
       }
       setFound(people.map((p) => ({ ...p, use: true })));
-    } catch {
+    } catch (err) {
       setStatus(null);
+      setScanFailed(err instanceof Error ? err.message : String(err));
       // The text couldn't be read, but the photo can still be kept.
       try {
         const dataUrl = await documentPhotoDataUrl(file);
@@ -175,7 +180,16 @@ export function DocumentScanner({
               </>
             )}
 
-            {found && found.length === 0 && (
+            {found && found.length === 0 && scanFailed && (
+              <div className="text-sm">
+                <p className="text-danger">
+                  The scanner couldn&apos;t start on this device, so nothing was read. You can still keep the photo
+                  and type the details in.
+                </p>
+                <p className="mt-1 break-words text-xs text-muted-foreground">Reason: {scanFailed}</p>
+              </div>
+            )}
+            {found && found.length === 0 && !scanFailed && (
               <p className="text-sm text-muted-foreground">
                 No names or ID numbers could be read from this photo (for a better read: page flat, good light,
                 filling the screen). You can still keep the photo, or try another one.
