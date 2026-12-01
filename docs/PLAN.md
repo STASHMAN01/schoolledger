@@ -165,55 +165,73 @@ first). A Claude subscription can't power this; it would be the paid API.
 
 ## Claude connector — PROPOSED 1 Dec 2026, awaiting Dylan's sign-off
 
-Goal: a school admin connects Claude to Crechely (claude.ai Settings >
-Connectors > custom connector) alongside their Gmail connector. Claude
-reads the bank's payment emails, matches each to a child, records it in
-Crechely, and at any time can answer "give me an accurate statement for
-X" from Crechely's own figures. Crechely stays the record; Claude never
-holds its own copy of balances.
+Goal: a school's staff connect their own Claude to Crechely (claude.ai
+Settings > Connectors > custom connector) and use it as a second way into
+the whole app: ask anything ("Ducks class activity on 18 Nov 2026",
+"accurate statement for X", "who hasn't paid March", "who was absent
+Tuesday") and do tedious data entry by chat (record payments from the
+bank emails Claude reads in Gmail, add a child from a scanned form).
+Crechely stays the record; Claude holds no copy of its own.
 
 Shape: an MCP server inside the app at `/api/mcp` (Streamable HTTP),
-signed in with OAuth so each admin approves access with their own
-Crechely login and the connector sees only that school. Tools reuse the
-existing code paths, never a parallel one:
+signed in with OAuth so each person approves access with their own
+Crechely login. **The connector sees exactly what that person sees in
+the app** (roles + per-person permissions: managers no money, teachers
+own class only). Every tool calls the same code as the app screens,
+never a parallel path. Every write is in the activity log as "via
+Claude" under the person's name.
 
-- `find_child` — by payment reference, child or parent name. Returns
-  only what's needed to match (name, class, billing contact, reference);
-  no ID numbers, medical, allergy or document data.
-- `get_statement` — a child's charges, payments (with dates), balance
-  and credit for a year, built from `lib/billing/statementData.ts` (the
-  same data as the PDF statement), plus a link to the PDF.
-- `get_outstanding` — who owes what, school-wide or per class.
-- `list_recent_payments` — for checking before recording.
-- `record_payment` — amount, date, method, reference, child. Same
-  allocation and receipt numbering as the payments API route. Refuses a
-  likely duplicate (same child, amount and reference, or same reference
-  within 60 days) unless told to override; logged in the activity log
-  as "recorded via Claude" under the admin's name.
+Read tools (low risk, build first):
+- children: find by name/class/reference; profile without ID numbers
+  (masked, as in the UI), medical shown only to roles that see it
+- classwork + daily summary for a class and date, with photos (returned
+  as images Claude can see, plus a link to open them in Crechely)
+- attendance, medicine records, lesson plans/themes, teacher tasks
+- accounting: statement (from `lib/billing/statementData.ts`, same as
+  the PDF, with a PDF link), outstanding by school/class, recent payments
+
+Write tools (each one signed off separately, in this order):
+1. `record_payment` — same allocation + receipt numbering as the
+   payments API; refuses likely duplicates unless overridden.
+2. `add_child` / `update_child` — from details Claude read off a scanned
+   enrolment form; same validation as the app (SA ID check digit,
+   emergency-contact rule); Claude must show the details and get a yes
+   before saving. NOTE: this is the parked "AI reading of handwritten
+   forms" item done through the school's own Claude (no API cost to
+   Crechely) — the POPIA question still applies, so it needs explicit
+   sign-off.
+3. Others as asked (attendance, classwork notes, tasks).
+
+Known limit: Claude can SEE photos/scans a user uploads into the chat
+but can't hand the actual file to Crechely through a connector (it only
+passes text). So:
+- profile photos from a folder named by child → a Crechely page instead:
+  "Bulk profile photos" (pick the folder, filenames matched to children
+  like the existing bulk documents upload, review, save; only children
+  with photo consent, as the app already enforces). Claude can point the
+  user to it and check afterwards who's still missing a photo.
+- the scanned form itself (as a stored document) is uploaded in
+  Crechely; Claude only types in the details read from it.
 
 Steps (one at a time, each reviewed):
-1. OAuth for connectors (authorisation, client registration, tokens) —
-   **needs a migration** (token/client tables): SQL shown to Dylan first.
-2. Read-only tools: `find_child`, `get_statement`, `get_outstanding`,
-   `list_recent_payments`. Dylan tests from claude.ai on a test school.
-3. `record_payment` with duplicate guard and activity logging.
-4. Settings page: "Connected apps" — see and revoke connector access.
-
-Later, separate phase (for schools without Claude): payment import page
-— paste bank emails / upload bank CSV, Crechely matches by reference,
-admin ticks and records. Not part of this phase.
+1. OAuth for connectors — **needs a migration** (client/token tables):
+   SQL shown to Dylan first.
+2. Read tools. Dylan tests from claude.ai on a test school.
+3. `record_payment`.
+4. "Connected apps" in Settings — see and revoke access.
+5. Bulk profile photos page (no Claude needed).
+6. `add_child` / `update_child`, after the POPIA sign-off.
+Later, separate phase: payment import page for schools without Claude.
 
 Questions for Dylan before step 1:
-- Which roles may connect: owner/admin only (suggested), or also
-  receptionist?
-- POPIA: whatever the tools return goes into the admin's own Claude
-  conversation (Anthropic). Is "processed on the school's instructions"
-  enough, or does this need a line in the privacy policy / a per-school
-  opt-in switch (suggested: off by default)?
-- Children have no payment-reference field today, so matching would be
-  by child/parent name in the bank reference. Add a per-child reference
-  (e.g. shown on statements for parents to use)? That would be a second
-  small migration.
+- Who may connect: everyone with a login (limited to their own access,
+  suggested) or owners/admins only?
+- POPIA: what the tools return goes into that person's Claude chat
+  (Anthropic). Per-school opt-in switch, off by default (suggested), and
+  a line in the privacy policy?
+- Children have no payment-reference field, so payments match by
+  child/parent name. Add a per-child reference shown on statements?
+  (second small migration)
 
 ## Parked (do not build without explicit sign-off)
 
