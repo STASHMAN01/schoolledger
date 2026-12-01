@@ -100,6 +100,10 @@ describe("requiresSession", () => {
     // ...except the handful that are explicitly public.
     expect(requiresSession("/api/auth/callback/credentials")).toBe(false);
     expect(requiresSession("/api/cron/purge")).toBe(false);
+    // Claude connector: token-checked, not session-checked.
+    expect(requiresSession("/api/mcp")).toBe(false);
+    expect(requiresSession("/api/connector/token")).toBe(false);
+    expect(requiresSession("/api/mcpx")).toBe(true);
   });
 
   it("lets an unknown URL reach the 404 page instead of the login page", () => {

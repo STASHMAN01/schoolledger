@@ -163,6 +163,83 @@ Still parked: AI reading of handwritten enrolment forms (per-scan API
 cost, and children's data sent to a third party -- needs a POPIA check
 first). A Claude subscription can't power this; it would be the paid API.
 
+## Claude connector — signed off by Dylan 1 Dec 2026
+
+Goal: a school's staff connect their own Claude to Crechely (claude.ai
+Settings > Connectors > custom connector) and use it as a second way into
+the whole app: ask anything ("Ducks class activity on 18 Nov 2026",
+"accurate statement for X", "who hasn't paid March", "who was absent
+Tuesday") and do tedious data entry by chat (record payments from the
+bank emails Claude reads in Gmail, add a child from a scanned form).
+Crechely stays the record; Claude holds no copy of its own.
+
+Shape: an MCP server inside the app at `/api/mcp` (Streamable HTTP),
+signed in with OAuth so each person approves access with their own
+Crechely login. **The connector sees exactly what that person sees in
+the app** (roles + per-person permissions: managers no money, teachers
+own class only). Every tool calls the same code as the app screens,
+never a parallel path. Every write is in the activity log as "via
+Claude" under the person's name.
+
+Read tools (low risk, build first):
+- children: find by name/class/reference; profile without ID numbers
+  (masked, as in the UI), medical shown only to roles that see it
+- classwork + daily summary for a class and date, with photos (returned
+  as images Claude can see, plus a link to open them in Crechely)
+- attendance, medicine records, lesson plans/themes, teacher tasks
+- accounting: statement (from `lib/billing/statementData.ts`, same as
+  the PDF, with a PDF link), outstanding by school/class, recent payments
+
+Write tools (each one signed off separately, in this order):
+1. `record_payment` — same allocation + receipt numbering as the
+   payments API; refuses likely duplicates unless overridden.
+2. `add_child` / `update_child` — from details Claude read off a scanned
+   enrolment form; same validation as the app (SA ID check digit,
+   emergency-contact rule); Claude must show the details and get a yes
+   before saving. NOTE: this is the parked "AI reading of handwritten
+   forms" item done through the school's own Claude (no API cost to
+   Crechely) — the POPIA question still applies, so it needs explicit
+   sign-off.
+3. Others as asked (attendance, classwork notes, tasks).
+
+Known limit: Claude can SEE photos/scans a user uploads into the chat
+but can't hand the actual file to Crechely through a connector (it only
+passes text). So:
+- profile photos from a folder named by child → a Crechely page instead:
+  "Bulk profile photos" (pick the folder, filenames matched to children
+  like the existing bulk documents upload, review, save; only children
+  with photo consent, as the app already enforces). Claude can point the
+  user to it and check afterwards who's still missing a photo.
+- the scanned form itself (as a stored document) is uploaded in
+  Crechely; Claude only types in the details read from it.
+
+Steps (one at a time, each reviewed):
+1. OAuth for connectors — **needs a migration** (client/token tables):
+   SQL shown to Dylan first.
+2. Read tools. Dylan tests from claude.ai on a test school.
+3. `record_payment`.
+4. "Connected apps" in Settings — see and revoke access.
+5. Bulk profile photos page (no Claude needed).
+6. `add_child` / `update_child`, after the POPIA sign-off.
+Later, separate phase: payment import page for schools without Claude.
+
+Decisions (Dylan, 1 Dec 2026):
+- Only owners and admins can connect.
+- Per-school switch, OFF by default. Aimed at Dylan and schools that
+  want things faster; a setup fee is possible (pricing not decided — no
+  marketing copy about it until it is). Privacy policy gets a line.
+- Payment references must be flexible: parents don't always use the
+  same one. Each child gets a suggested reference shown on statements,
+  but matching never depends on it:
+  - match on any of: the suggested reference, child name/surname,
+    parent/guardian name, or a reference remembered for that child;
+  - when a payment is confirmed against a child with a new reference,
+    that reference is remembered for the child (many per child), so it
+    matches automatically next time;
+  - one clear match → record; several or none → Claude asks, never
+    guesses. Needs a migration (suggested reference + remembered
+    references table), shown to Dylan first.
+
 ## Parked (do not build without explicit sign-off)
 
 Upload-and-edit any PDF (Adobe-style), AI reading of handwritten forms,
