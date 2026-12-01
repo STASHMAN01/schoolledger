@@ -6,6 +6,7 @@ import { getOutstandingReminders } from "@/lib/billing/outstandingReminders";
 import { sendSchoolMessages, schoolFromAddress, type SchoolMessage } from "@/lib/schoolMail";
 import { buildStatementFilename, generateStatementPdf } from "@/lib/billing/statementPdf";
 import { statementChildInclude, toStatementChild } from "@/lib/billing/statementData";
+import { ensurePaymentReferences } from "@/lib/billing/paymentReference";
 import { saDateParts } from "@/lib/autoReminders";
 
 // "Send all reminders" in one step (Dylan, 29 Sept 2026 -- the old
@@ -101,6 +102,9 @@ export async function sendAllReminders(
   // Each family's statement for the current (South African) year, when the
   // school has "attach statement" on. One query for all the children.
   const year = Number(saDateParts(new Date()).isoDate.slice(0, 4));
+  if (org.attachStatementToReminders && targets.length > 0) {
+    await ensurePaymentReferences(organizationId, targets.map((t) => t.childId));
+  }
   const statementChildren = org.attachStatementToReminders && targets.length > 0
     ? await db.child.findMany({
         where: { id: { in: targets.map((t) => t.childId) }, organizationId },

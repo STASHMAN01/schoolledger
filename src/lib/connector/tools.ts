@@ -1,11 +1,13 @@
 // Claude connector tools (docs/PLAN.md "Claude connector"): connection_info
-// (step 1), the read tools in readTools.ts (step 2); record_payment comes
-// in step 3.
+// (step 1), the read tools in readTools.ts (step 2), match/record payment
+// in paymentTools.ts (step 3), add/update child in childTools.ts (step 6).
 // Every tool acts as ctx.userId in ctx.organizationId and must reuse the
 // same code as the app's own screens.
 
 import type { ConnectorContext } from "./server";
 import { READ_TOOLS } from "./readTools";
+import { PAYMENT_TOOLS } from "./paymentTools";
+import { CHILD_TOOLS } from "./childTools";
 
 export type ToolContent =
   | { type: "text"; text: string }
@@ -42,4 +44,6 @@ export const TOOLS: ConnectorTool[] = [
     },
   },
   ...READ_TOOLS,
+  ...PAYMENT_TOOLS,
+  ...CHILD_TOOLS,
 ];

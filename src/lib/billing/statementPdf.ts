@@ -11,6 +11,9 @@ type StatementChild = {
   firstName: string;
   lastName: string;
   parentName: string;
+  // Suggested EFT reference (src/lib/billing/paymentReference.ts). Older
+  // children without one fall back to their full name, as before.
+  paymentReference?: string | null;
   category: { name: string };
   creditBalanceCents: number;
   entries: {
@@ -335,9 +338,9 @@ export async function generateStatementPdf(
     }
     y -= 14;
     if (hasBankDetails && childTotalDue - childTotalPaid > 0) {
-      // The child's full name as the EFT reference, so the school can match
-      // a deposit on its bank statement to the right child.
-      text(`Payment reference: ${child.firstName} ${child.lastName}`, {
+      // The child's suggested reference (else full name), so the school
+      // can match a deposit on its bank statement to the right child.
+      text(`Payment reference: ${child.paymentReference || `${child.firstName} ${child.lastName}`}`, {
         size: 10,
         f: bold,
       });

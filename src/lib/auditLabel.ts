@@ -32,6 +32,8 @@ export function describeAuditAction(row: AuditRow): string {
   switch (row.action) {
     case "connector.connected":
       return `connected ${m.app ?? "an app"} (Claude connector)`;
+    case "connector.disconnected":
+      return "disconnected a Claude connection";
     case "connector.switchedOn":
       return "switched the Claude connector on";
     case "connector.switchedOff":
@@ -141,7 +143,8 @@ export function describeAuditAction(row: AuditRow): string {
       const amount =
         typeof m.amountCents === "number" ? `R${(m.amountCents / 100).toFixed(2)}` : "a payment";
       const receipt = m.receiptNumber ? ` (${m.receiptNumber})` : "";
-      return `recorded a payment of ${amount}${receipt}`;
+      const via = m.via ? ` via ${m.via}` : "";
+      return `recorded a payment of ${amount}${receipt}${via}`;
     }
     case "statement.generated":
       return `generated a ${m.year ?? ""} statement`.trim();

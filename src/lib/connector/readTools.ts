@@ -14,6 +14,7 @@ import { schoolClock, schoolDateRange, schoolDateValue } from "@/lib/dailySummar
 import { statementChildInclude } from "@/lib/billing/statementData";
 import { chargeLabel } from "@/lib/billing/statementPdf";
 import { getOutstandingReminders } from "@/lib/billing/outstandingReminders";
+import { ensurePaymentReferences } from "@/lib/billing/paymentReference";
 import { signView, storageConfigured } from "@/lib/storage";
 import type { ConnectorContext } from "./server";
 import type { ConnectorTool, ToolContent, ToolResult } from "./tools";
@@ -209,6 +210,7 @@ const getChild: ConnectorTool = {
   annotations: { readOnlyHint: true },
   run: guard(async (ctx, args) => {
     const { childId } = parse(childIdSchema, args);
+    await ensurePaymentReferences(ctx.organizationId, [childId]);
     const c = await db.child.findFirst({
       where: { id: childId, organizationId: ctx.organizationId, deletedAt: null },
       include: {
@@ -274,6 +276,7 @@ const getStatement: ConnectorTool = {
     const input = parse(statementSchema, args);
     const { currencyCode, timezone } = await orgInfo(ctx.organizationId);
     const year = input.year ?? Number(schoolClock(timezone).date.slice(0, 4));
+    await ensurePaymentReferences(ctx.organizationId, [input.childId]);
     const c = await db.child.findFirst({
       where: { id: input.childId, organizationId: ctx.organizationId, deletedAt: null },
       include: statementChildInclude(year),
@@ -303,6 +306,7 @@ const getStatement: ConnectorTool = {
       totalPaid: money(totalPaid),
       outstanding: money(totalDue - totalPaid),
       creditBalance: money(credit),
+      paymentReference: c.paymentReference,
       pdf: `${SITE_URL}/api/organizations/${ctx.organizationId}/children/${c.id}/statement?year=${year}`,
     });
   }),

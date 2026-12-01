@@ -213,6 +213,12 @@ passes text). So:
 - the scanned form itself (as a stored document) is uploaded in
   Crechely; Claude only types in the details read from it.
 
+Status (1 Dec 2026): steps 1-6 all shipped. Step 6 (add/update child
+from a scanned form) went ahead on Dylan's instruction to "finish the
+entire build", taken as the POPIA sign-off: connector off by default per
+school (owners/admins only) plus a privacy-policy paragraph. Joint
+check of what works still to do.
+
 Steps (one at a time, each reviewed):
 1. OAuth for connectors — **needs a migration** (client/token tables):
    SQL shown to Dylan first.

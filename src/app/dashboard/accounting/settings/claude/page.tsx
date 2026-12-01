@@ -6,16 +6,24 @@ import { Button, Card, PageHeader } from "@/components/ui";
 import { SITE_URL } from "@/lib/site";
 
 // Settings > Claude (docs/PLAN.md "Claude connector"). Owners/admins
-// switch the connector on for their school (off by default) and get the
-// address to paste into Claude. Switching it off cuts every connection
-// straight away. A per-connection list ("Connected apps") is step 4.
+// switch the connector on for their school (off by default), get the
+// address to paste into Claude, and see/disconnect each connection.
+// Switching it off cuts every connection straight away.
 
 const CONNECTOR_URL = `${SITE_URL}/api/mcp`;
+
+type Connection = { id: string; app: string; person: string; connectedAt: string; lastUsedAt: string | null };
+type ConnectorState = { enabled: boolean; activeConnections: number; connections: Connection[] };
+
+function when(iso: string | null) {
+  if (!iso) return "not yet";
+  return new Date(iso).toLocaleString("en-ZA", { day: "numeric", month: "short", year: "numeric", hour: "2-digit", minute: "2-digit" });
+}
 
 export default function ClaudeSettingsPage() {
   const { organizationId, role } = useOrg();
   const isAdmin = role === "ADMIN";
-  const [state, setState] = useState<{ enabled: boolean; activeConnections: number } | null>(null);
+  const [state, setState] = useState<ConnectorState | null>(null);
   const [busy, setBusy] = useState(false);
   const [error, setError] = useState<string | null>(null);
   const [copied, setCopied] = useState(false);
@@ -47,6 +55,23 @@ export default function ClaudeSettingsPage() {
       const data = await res.json().catch(() => ({}));
       if (!res.ok) {
         setError(data.error ?? "That didn't save. Please try again.");
+        return;
+      }
+      setState(data);
+    } finally {
+      setBusy(false);
+    }
+  }
+
+  async function disconnect(id: string) {
+    if (!confirm("Disconnect this connection? Claude will need to be connected again to use Crechely.")) return;
+    setBusy(true);
+    setError(null);
+    try {
+      const res = await fetch(`/api/organizations/${organizationId}/connector/${id}`, { method: "DELETE" });
+      const data = await res.json().catch(() => ({}));
+      if (!res.ok) {
+        setError(data.error ?? "That didn't work. Please try again.");
         return;
       }
       setState(data);
@@ -109,6 +134,29 @@ export default function ClaudeSettingsPage() {
         )}
       </Card>
 
+      {state && state.connections.length > 0 && (
+        <Card className="mb-6 p-4 text-sm text-foreground">
+          <p className="font-medium">Connected apps</p>
+          <ul className="mt-2 divide-y divide-border">
+            {state.connections.map((c) => (
+              <li key={c.id} className="flex flex-wrap items-center justify-between gap-2 py-2">
+                <div>
+                  <p>
+                    {c.app} <span className="text-muted-foreground">· {c.person}</span>
+                  </p>
+                  <p className="text-xs text-muted-foreground">
+                    Connected {when(c.connectedAt)} · last used {when(c.lastUsedAt)}
+                  </p>
+                </div>
+                <Button variant="secondary" size="sm" disabled={busy} onClick={() => disconnect(c.id)}>
+                  Disconnect
+                </Button>
+              </li>
+            ))}
+          </ul>
+        </Card>
+      )}
+
       {state?.enabled && (
         <Card className="mb-6 p-4 text-sm text-foreground">
           <p className="font-medium">How to connect</p>
@@ -127,7 +175,7 @@ export default function ClaudeSettingsPage() {
           </ol>
           <p className="mt-3 text-xs text-muted-foreground">
             Only owners and admins can connect. Claude sees what you see in Crechely, and what it shows you is sent
-            to your Claude account. Anything it changes appears in the activity log under your name, via Claude.
+            to your Claude account. Anything it records appears in the activity log under your name, via Claude.
           </p>
         </Card>
       )}

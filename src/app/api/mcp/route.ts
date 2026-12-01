@@ -51,7 +51,12 @@ async function handle(msg: JsonRpcRequest, ctx: ConnectorContext) {
         serverInfo: { name: "crechely", title: "Crechely", version: "0.1.0" },
         instructions:
           `You are connected to the Crechely account of ${ctx.organizationName}, acting as ${ctx.userName}. ` +
-          "Crechely is the school's record. Never guess a child or an amount: if a lookup is unclear, ask the user.",
+          "Crechely is the school's record. Never guess a child or an amount: if a lookup is unclear, ask the user. " +
+          "Amounts are in rand. Dates are YYYY-MM-DD in South African time. " +
+          "Recording a bank payment: match_payment first; if it's clear, tell the user the child and amount and " +
+          "get a yes, then record_payment; if not clear, ask which child. " +
+          "Adding or changing a child: show the user every detail you'll save and get a yes first. " +
+          "Files (photos, scans) can't be sent through this connector: point the user to the Crechely page instead.",
       });
     }
     case "ping":
