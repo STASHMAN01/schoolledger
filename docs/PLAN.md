@@ -163,6 +163,58 @@ Still parked: AI reading of handwritten enrolment forms (per-scan API
 cost, and children's data sent to a third party -- needs a POPIA check
 first). A Claude subscription can't power this; it would be the paid API.
 
+## Claude connector — PROPOSED 1 Dec 2026, awaiting Dylan's sign-off
+
+Goal: a school admin connects Claude to Crechely (claude.ai Settings >
+Connectors > custom connector) alongside their Gmail connector. Claude
+reads the bank's payment emails, matches each to a child, records it in
+Crechely, and at any time can answer "give me an accurate statement for
+X" from Crechely's own figures. Crechely stays the record; Claude never
+holds its own copy of balances.
+
+Shape: an MCP server inside the app at `/api/mcp` (Streamable HTTP),
+signed in with OAuth so each admin approves access with their own
+Crechely login and the connector sees only that school. Tools reuse the
+existing code paths, never a parallel one:
+
+- `find_child` — by payment reference, child or parent name. Returns
+  only what's needed to match (name, class, billing contact, reference);
+  no ID numbers, medical, allergy or document data.
+- `get_statement` — a child's charges, payments (with dates), balance
+  and credit for a year, built from `lib/billing/statementData.ts` (the
+  same data as the PDF statement), plus a link to the PDF.
+- `get_outstanding` — who owes what, school-wide or per class.
+- `list_recent_payments` — for checking before recording.
+- `record_payment` — amount, date, method, reference, child. Same
+  allocation and receipt numbering as the payments API route. Refuses a
+  likely duplicate (same child, amount and reference, or same reference
+  within 60 days) unless told to override; logged in the activity log
+  as "recorded via Claude" under the admin's name.
+
+Steps (one at a time, each reviewed):
+1. OAuth for connectors (authorisation, client registration, tokens) —
+   **needs a migration** (token/client tables): SQL shown to Dylan first.
+2. Read-only tools: `find_child`, `get_statement`, `get_outstanding`,
+   `list_recent_payments`. Dylan tests from claude.ai on a test school.
+3. `record_payment` with duplicate guard and activity logging.
+4. Settings page: "Connected apps" — see and revoke connector access.
+
+Later, separate phase (for schools without Claude): payment import page
+— paste bank emails / upload bank CSV, Crechely matches by reference,
+admin ticks and records. Not part of this phase.
+
+Questions for Dylan before step 1:
+- Which roles may connect: owner/admin only (suggested), or also
+  receptionist?
+- POPIA: whatever the tools return goes into the admin's own Claude
+  conversation (Anthropic). Is "processed on the school's instructions"
+  enough, or does this need a line in the privacy policy / a per-school
+  opt-in switch (suggested: off by default)?
+- Children have no payment-reference field today, so matching would be
+  by child/parent name in the bank reference. Add a per-child reference
+  (e.g. shown on statements for parents to use)? That would be a second
+  small migration.
+
 ## Parked (do not build without explicit sign-off)
 
 Upload-and-edit any PDF (Adobe-style), AI reading of handwritten forms,
