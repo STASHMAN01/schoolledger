@@ -1,13 +1,18 @@
-// Claude connector tools (docs/PLAN.md "Claude connector"). Step 1 ships
-// only connection_info, so the sign-in can be tested end to end from
-// claude.ai; the read tools come in step 2 and record_payment in step 3.
+// Claude connector tools (docs/PLAN.md "Claude connector"): connection_info
+// (step 1), the read tools in readTools.ts (step 2); record_payment comes
+// in step 3.
 // Every tool acts as ctx.userId in ctx.organizationId and must reuse the
 // same code as the app's own screens.
 
 import type { ConnectorContext } from "./server";
+import { READ_TOOLS } from "./readTools";
+
+export type ToolContent =
+  | { type: "text"; text: string }
+  | { type: "image"; data: string; mimeType: string };
 
 export type ToolResult = {
-  content: { type: "text"; text: string }[];
+  content: ToolContent[];
   structuredContent?: Record<string, unknown>;
   isError?: boolean;
 };
@@ -36,4 +41,5 @@ export const TOOLS: ConnectorTool[] = [
       };
     },
   },
+  ...READ_TOOLS,
 ];

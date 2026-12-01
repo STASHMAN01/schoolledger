@@ -1414,3 +1414,17 @@ ALTER TABLE "child_payment_references" ADD CONSTRAINT "child_payment_references_
 ALTER TABLE "child_payment_references" ADD CONSTRAINT "child_payment_references_addedByUserId_fkey" FOREIGN KEY ("addedByUserId") REFERENCES "users"("id") ON DELETE SET NULL ON UPDATE CASCADE;
 
 ```
+
+## Claude connector, step 2: read tools (1 Dec 2026)
+
+Dylan connected Claude to the live site after step 1 (works). Step 2 adds read-only tools to `/api/mcp` (`src/lib/connector/readTools.ts`). No schema change. Only owners/admins can connect, so the tools return what an admin sees, built from the app's own code.
+
+- `list_classes`, `find_children` (child, billing contact or guardian name, any word order; optional class), `get_child` (profile, guardians, allergies, emergency contact; ID numbers masked like the UI; link to the profile).
+- `get_statement` (charges with due/paid/payment dates/status, totals, outstanding, credit, PDF link): same data as the PDF (`statementChildInclude`, same "hide R0 unpaid" rule; `chargeLabel` now exported from statementPdf.ts).
+- `get_outstanding` (school or one class): same list as the Reminders page (`getOutstandingReminders`).
+- `list_payments` (child/date range; receipt number, reference, who recorded it).
+- `get_class_day` (class + date): classwork with photos, lesson plan, end-of-day report, present/absent. Up to 8 photos are fetched from storage, shrunk to max 1024px JPEG and returned as images Claude can see, each with a Crechely link. The image library loads lazily; if it fails, only photos are affected (small originals sent as-is).
+- `get_attendance` (date, per class, "no register taken"), `get_medicine` (medicine on a date, doses that day).
+- Unclear input (unknown class, several matches, bad date) comes back as a message Claude can act on, never a guess.
+- Checked locally against made-up data ("Testchild Alpha/Bravo/Charlie", classes Ducks/Owls): every tool's output, totals match, IDs masked, errors. Photos not testable locally (no storage); to check on the live site.
+
