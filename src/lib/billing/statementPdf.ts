@@ -41,7 +41,7 @@ const MONTH_ABBR = [
 // "Jan Fees" rather than the generic "School Fees — 2026-01" stored on the
 // row itself. One-time charges (month === null, e.g. Registration or an
 // event) keep their own description as-is since there's no month to fold in.
-function chargeLabel(entry: Pick<StatementChild["entries"][number], "month" | "description" | "paymentTypeName">) {
+export function chargeLabel(entry: Pick<StatementChild["entries"][number], "month" | "description" | "paymentTypeName">) {
   if (entry.month == null) return entry.description;
   const monthName = MONTH_ABBR[entry.month - 1] ?? `M${entry.month}`;
   // "School Fees" -> "Fees" reads less redundant once it's prefixed with

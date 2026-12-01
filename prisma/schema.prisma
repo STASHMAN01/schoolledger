@@ -222,6 +222,11 @@ model Organization {
   // (src/lib/orgDeletion.ts) permanently removes it once 30 days pass.
   deletedAt         DateTime?
   deletedByUserId   String?
+  // Claude connector (Dylan, 1 Dec 2026): per-school switch, OFF by
+  // default. While off, /api/mcp refuses every token for this school and
+  // owners/admins can't connect. Turning it off doesn't delete grants, so
+  // see ConnectorGrant.revokedAt for removing access for good.
+  claudeConnectorEnabled Boolean @default(false)
   createdAt         DateTime @default(now())
   updatedAt         DateTime @updatedAt
 
@@ -255,6 +260,9 @@ model Organization {
   medicineDoses        MedicineDose[]
   lessonThemes         LessonTheme[]
   storedFiles          StoredFile[]
+  connectorGrants      ConnectorGrant[]
+  connectorAuthCodes   ConnectorAuthCode[]
+  childPaymentReferences ChildPaymentReference[]
 
   @@map("organizations")
 }
@@ -312,6 +320,9 @@ model User {
   medicineDosesGiven      MedicineDose[]
   lessonThemesCreated     LessonTheme[]
   storedFilesUploaded     StoredFile[]
+  connectorGrants         ConnectorGrant[]
+  connectorAuthCodes      ConnectorAuthCode[]
+  childPaymentReferencesAdded ChildPaymentReference[]
 
   @@map("users")
 }
@@ -503,7 +514,14 @@ model Child {
   // the photo itself (and the class's record of that day) should still
   // stand -- it just stops being attributed to a specific child.
   classworkPhotos StoredFile[]
+  // Suggested EFT reference printed on statements (Dylan, 1 Dec 2026).
+  // Only a suggestion: parents often use something else, so payment
+  // matching never depends on it (see ChildPaymentReference). Nullable so
+  // existing children are untouched; filled in when first needed.
+  paymentReference String?
+  rememberedPaymentReferences ChildPaymentReference[]
 
+  @@unique([organizationId, paymentReference])
   @@index([organizationId])
   @@index([categoryId])
   @@index([organizationId, lastName])
@@ -1587,4 +1605,97 @@ model StoredFile {
   @@index([childReportId])
   @@index([childId])
   @@map("stored_files")
+}
+
+// ---------------------------------------------------------------------------
+// Claude connector (Dylan, 1 Dec 2026; docs/PLAN.md "Claude connector").
+// OAuth 2.1 for the MCP server at /api/mcp. Secrets (client secrets, codes,
+// tokens) are only ever stored as SHA-256 hashes.
+// ---------------------------------------------------------------------------
+
+// An app that registered itself (dynamic client registration), e.g. Claude.
+model ConnectorClient {
+  id               String   @id @default(cuid()) // the OAuth client_id
+  name             String
+  redirectUris     String[]
+  // Null for public clients (PKCE only).
+  clientSecretHash String?
+  createdAt        DateTime @default(now())
+
+  grants    ConnectorGrant[]
+  authCodes ConnectorAuthCode[]
+
+  @@map("connector_clients")
+}
+
+// Short-lived (10 min), single-use code from the consent screen.
+model ConnectorAuthCode {
+  codeHash       String    @id
+  clientId       String
+  userId         String
+  organizationId String
+  redirectUri    String
+  codeChallenge  String // PKCE S256
+  scope          String
+  expiresAt      DateTime
+  usedAt         DateTime?
+  createdAt      DateTime  @default(now())
+
+  client       ConnectorClient @relation(fields: [clientId], references: [id], onDelete: Cascade)
+  user         User            @relation(fields: [userId], references: [id], onDelete: Cascade)
+  organization Organization    @relation(fields: [organizationId], references: [id], onDelete: Cascade)
+
+  @@index([expiresAt])
+  @@map("connector_auth_codes")
+}
+
+// One approved connection: one person, one school, one app. This is what
+// "Connected apps" in Settings lists and revokes. Holds the current token
+// pair; refresh rotates both.
+model ConnectorGrant {
+  id               String    @id @default(cuid())
+  clientId         String
+  userId           String
+  organizationId   String
+  scope            String
+  accessTokenHash  String    @unique
+  accessExpiresAt  DateTime
+  refreshTokenHash String    @unique
+  refreshExpiresAt DateTime
+  // User.tokenVersion when approved: "log out everywhere" also cuts this.
+  userTokenVersion Int
+  lastUsedAt       DateTime?
+  revokedAt        DateTime?
+  revokedByUserId  String?
+  createdAt        DateTime  @default(now())
+
+  client       ConnectorClient @relation(fields: [clientId], references: [id], onDelete: Cascade)
+  user         User            @relation(fields: [userId], references: [id], onDelete: Cascade)
+  organization Organization    @relation(fields: [organizationId], references: [id], onDelete: Cascade)
+
+  @@index([organizationId])
+  @@index([userId])
+  @@map("connector_grants")
+}
+
+// A reference a parent actually used, remembered for a child once a
+// payment with it was confirmed against that child, so it matches by
+// itself next time. Many per child; the same reference may belong to
+// siblings (one parent paying for two), so it is unique per child only.
+model ChildPaymentReference {
+  id             String   @id @default(cuid())
+  organizationId String
+  childId        String
+  // Normalised: upper case, spaces and punctuation removed.
+  reference      String
+  addedByUserId  String?
+  createdAt      DateTime @default(now())
+
+  organization Organization @relation(fields: [organizationId], references: [id], onDelete: Cascade)
+  child        Child        @relation(fields: [childId], references: [id], onDelete: Cascade)
+  addedBy      User?        @relation(fields: [addedByUserId], references: [id], onDelete: SetNull)
+
+  @@unique([childId, reference])
+  @@index([organizationId, reference])
+  @@map("child_payment_references")
 }

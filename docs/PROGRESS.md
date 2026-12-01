@@ -1279,5 +1279,154 @@ Schema change (approved by Dylan; applied by the Vercel build's `prisma db push`
 ```sql
 ALTER TABLE "organizations" ADD COLUMN "holidayMode" BOOLEAN NOT NULL DEFAULT false,
 ADD COLUMN "holidayModeUntil" TIMESTAMP(3);
+
+## Claude connector, step 1: sign-in (1 Dec 2026) — schema change approved by Dylan 1 Dec 2026, merged to main
+
+Plan: docs/PLAN.md "Claude connector" (signed off 1 Dec 2026). Step 1 lets an owner/admin connect their own Claude to Crechely. Branch `claude/happy-heisenberg-2ylwl6`.
+
+- Per-school switch, **off by default**: Settings > Claude (both modes; owners/admins only, checked by role in the page and API). Shows the address to paste into Claude (`https://www.crechely.co.za/api/mcp`) and the number of active connections. Switching off cuts every connection immediately. Audit: `connector.switchedOn` / `connector.switchedOff`.
+- OAuth 2.1 for MCP: `/.well-known/oauth-authorization-server`, `/.well-known/oauth-protected-resource` (+ `/api/mcp` path variant), client registration `POST /api/connector/register` (https or loopback redirects only, rate-limited), approval page `/connect/authorize` (sign in, pick school, Allow/Cancel; shows the app name and the site it returns to) posting to `/api/connector/authorize` (re-checks everything; audit `connector.connected`), token endpoint `POST /api/connector/token` (PKCE S256 required, codes single-use and 10 min, access tokens 1 h, refresh tokens rotate and last 30 days unused).
+- Every token use re-checks: still ADMIN of that school, not a class profile, email verified, school not deleted, connector switched on, and the user's tokenVersion unchanged ("log out everywhere" / password change also cuts Claude). Secrets are stored only as SHA-256 hashes.
+- `/api/mcp`: stateless Streamable HTTP JSON-RPC (initialize, ping, tools/list, tools/call). One tool for now, `connection_info` (school + who it acts as), so the sign-in can be tested from claude.ai. Read tools are step 2.
+- `/api/mcp` and `/api/connector` added to the session-free paths (they check tokens themselves); `/connect/authorize` redirects to `/login?callbackUrl=…` itself.
+- Tests: `src/lib/connector/core.test.ts` (PKCE, redirect URI rules, secrets), publicPaths. Full suite 351 passing, lint/tsc clean, `next build` OK.
+- Checked end to end against a throwaway local Postgres with made-up users ("Test Admin", "Test Accountant"): signed-out → login → back to approval; accountant gets "owners and admins only"; switched-off message; Allow → code with state; wrong PKCE verifier refused; code reuse refused; token exchange; MCP initialize / tools/list / connection_info; refresh rotates and the old access and refresh tokens stop working; switching off → 401 and refresh refused.
+- Not yet tested from claude.ai itself (needs the live site).
+- Note: the Vercel build command is `prisma generate && prisma db push --accept-data-loss && next build`, so merging to main applies the schema. Preview builds have no DATABASE_URL and fail before touching any database.
+
+Schema change (approved by Dylan 1 Dec 2026, applied by the Vercel build on merge). Additive only: two new nullable/defaulted columns and four new tables, no existing data touched. Also adds `Child.paymentReference` and `child_payment_references` for step 3 (flexible references), so step 3 needs no second migration.
+
+```sql
+-- AlterTable
+ALTER TABLE "organizations" ADD COLUMN     "claudeConnectorEnabled" BOOLEAN NOT NULL DEFAULT false;
+
+-- AlterTable
+ALTER TABLE "children" ADD COLUMN     "paymentReference" TEXT;
+
+-- CreateTable
+CREATE TABLE "connector_clients" (
+    "id" TEXT NOT NULL,
+    "name" TEXT NOT NULL,
+    "redirectUris" TEXT[],
+    "clientSecretHash" TEXT,
+    "createdAt" TIMESTAMP(3) NOT NULL DEFAULT CURRENT_TIMESTAMP,
+
+    CONSTRAINT "connector_clients_pkey" PRIMARY KEY ("id")
+);
+
+-- CreateTable
+CREATE TABLE "connector_auth_codes" (
+    "codeHash" TEXT NOT NULL,
+    "clientId" TEXT NOT NULL,
+    "userId" TEXT NOT NULL,
+    "organizationId" TEXT NOT NULL,
+    "redirectUri" TEXT NOT NULL,
+    "codeChallenge" TEXT NOT NULL,
+    "scope" TEXT NOT NULL,
+    "expiresAt" TIMESTAMP(3) NOT NULL,
+    "usedAt" TIMESTAMP(3),
+    "createdAt" TIMESTAMP(3) NOT NULL DEFAULT CURRENT_TIMESTAMP,
+
+    CONSTRAINT "connector_auth_codes_pkey" PRIMARY KEY ("codeHash")
+);
+
+-- CreateTable
+CREATE TABLE "connector_grants" (
+    "id" TEXT NOT NULL,
+    "clientId" TEXT NOT NULL,
+    "userId" TEXT NOT NULL,
+    "organizationId" TEXT NOT NULL,
+    "scope" TEXT NOT NULL,
+    "accessTokenHash" TEXT NOT NULL,
+    "accessExpiresAt" TIMESTAMP(3) NOT NULL,
+    "refreshTokenHash" TEXT NOT NULL,
+    "refreshExpiresAt" TIMESTAMP(3) NOT NULL,
+    "userTokenVersion" INTEGER NOT NULL,
+    "lastUsedAt" TIMESTAMP(3),
+    "revokedAt" TIMESTAMP(3),
+    "revokedByUserId" TEXT,
+    "createdAt" TIMESTAMP(3) NOT NULL DEFAULT CURRENT_TIMESTAMP,
+
+    CONSTRAINT "connector_grants_pkey" PRIMARY KEY ("id")
+);
+
+-- CreateTable
+CREATE TABLE "child_payment_references" (
+    "id" TEXT NOT NULL,
+    "organizationId" TEXT NOT NULL,
+    "childId" TEXT NOT NULL,
+    "reference" TEXT NOT NULL,
+    "addedByUserId" TEXT,
+    "createdAt" TIMESTAMP(3) NOT NULL DEFAULT CURRENT_TIMESTAMP,
+
+    CONSTRAINT "child_payment_references_pkey" PRIMARY KEY ("id")
+);
+
+-- CreateIndex
+CREATE INDEX "connector_auth_codes_expiresAt_idx" ON "connector_auth_codes"("expiresAt");
+
+-- CreateIndex
+CREATE UNIQUE INDEX "connector_grants_accessTokenHash_key" ON "connector_grants"("accessTokenHash");
+
+-- CreateIndex
+CREATE UNIQUE INDEX "connector_grants_refreshTokenHash_key" ON "connector_grants"("refreshTokenHash");
+
+-- CreateIndex
+CREATE INDEX "connector_grants_organizationId_idx" ON "connector_grants"("organizationId");
+
+-- CreateIndex
+CREATE INDEX "connector_grants_userId_idx" ON "connector_grants"("userId");
+
+-- CreateIndex
+CREATE INDEX "child_payment_references_organizationId_reference_idx" ON "child_payment_references"("organizationId", "reference");
+
+-- CreateIndex
+CREATE UNIQUE INDEX "child_payment_references_childId_reference_key" ON "child_payment_references"("childId", "reference");
+
+-- CreateIndex
+CREATE UNIQUE INDEX "children_organizationId_paymentReference_key" ON "children"("organizationId", "paymentReference");
+
+-- AddForeignKey
+ALTER TABLE "connector_auth_codes" ADD CONSTRAINT "connector_auth_codes_clientId_fkey" FOREIGN KEY ("clientId") REFERENCES "connector_clients"("id") ON DELETE CASCADE ON UPDATE CASCADE;
+
+-- AddForeignKey
+ALTER TABLE "connector_auth_codes" ADD CONSTRAINT "connector_auth_codes_userId_fkey" FOREIGN KEY ("userId") REFERENCES "users"("id") ON DELETE CASCADE ON UPDATE CASCADE;
+
+-- AddForeignKey
+ALTER TABLE "connector_auth_codes" ADD CONSTRAINT "connector_auth_codes_organizationId_fkey" FOREIGN KEY ("organizationId") REFERENCES "organizations"("id") ON DELETE CASCADE ON UPDATE CASCADE;
+
+-- AddForeignKey
+ALTER TABLE "connector_grants" ADD CONSTRAINT "connector_grants_clientId_fkey" FOREIGN KEY ("clientId") REFERENCES "connector_clients"("id") ON DELETE CASCADE ON UPDATE CASCADE;
+
+-- AddForeignKey
+ALTER TABLE "connector_grants" ADD CONSTRAINT "connector_grants_userId_fkey" FOREIGN KEY ("userId") REFERENCES "users"("id") ON DELETE CASCADE ON UPDATE CASCADE;
+
+-- AddForeignKey
+ALTER TABLE "connector_grants" ADD CONSTRAINT "connector_grants_organizationId_fkey" FOREIGN KEY ("organizationId") REFERENCES "organizations"("id") ON DELETE CASCADE ON UPDATE CASCADE;
+
+-- AddForeignKey
+ALTER TABLE "child_payment_references" ADD CONSTRAINT "child_payment_references_organizationId_fkey" FOREIGN KEY ("organizationId") REFERENCES "organizations"("id") ON DELETE CASCADE ON UPDATE CASCADE;
+
+-- AddForeignKey
+ALTER TABLE "child_payment_references" ADD CONSTRAINT "child_payment_references_childId_fkey" FOREIGN KEY ("childId") REFERENCES "children"("id") ON DELETE CASCADE ON UPDATE CASCADE;
+
+-- AddForeignKey
+ALTER TABLE "child_payment_references" ADD CONSTRAINT "child_payment_references_addedByUserId_fkey" FOREIGN KEY ("addedByUserId") REFERENCES "users"("id") ON DELETE SET NULL ON UPDATE CASCADE;
+
 ```
 - 1 Dec follow-up (alarms still ringing after holiday mode went live): the Android app does clear its alarms when told (`setRoutine([])` cancels every routine alarm; disabled extra alarms don't ring), so no app update is needed. Tablets only hear about it when the website code runs: on opening, coming back to the front, and now also every 10 minutes while open (`RoutineSync`). A tablet left open since before the update runs the old website code until the app is closed and reopened once.
+
+
+## Claude connector, step 2: read tools (1 Dec 2026)
+
+Dylan connected Claude to the live site after step 1 (works). Step 2 adds read-only tools to `/api/mcp` (`src/lib/connector/readTools.ts`). No schema change. Only owners/admins can connect, so the tools return what an admin sees, built from the app's own code.
+
+- `list_classes`, `find_children` (child, billing contact or guardian name, any word order; optional class), `get_child` (profile, guardians, allergies, emergency contact; ID numbers masked like the UI; link to the profile).
+- `get_statement` (charges with due/paid/payment dates/status, totals, outstanding, credit, PDF link): same data as the PDF (`statementChildInclude`, same "hide R0 unpaid" rule; `chargeLabel` now exported from statementPdf.ts).
+- `get_outstanding` (school or one class): same list as the Reminders page (`getOutstandingReminders`).
+- `list_payments` (child/date range; receipt number, reference, who recorded it).
+- `get_class_day` (class + date): classwork with photos, lesson plan, end-of-day report, present/absent. Up to 8 photos are fetched from storage, shrunk to max 1024px JPEG and returned as images Claude can see, each with a Crechely link. The image library loads lazily; if it fails, only photos are affected (small originals sent as-is).
+- `get_attendance` (date, per class, "no register taken"), `get_medicine` (medicine on a date, doses that day).
+- Unclear input (unknown class, several matches, bad date) comes back as a message Claude can act on, never a guess.
+- Checked locally against made-up data ("Testchild Alpha/Bravo/Charlie", classes Ducks/Owls): every tool's output, totals match, IDs masked, errors. Photos not testable locally (no storage); to check on the live site.
+

@@ -107,6 +107,14 @@ export const PUBLIC_PATHS = [
   // runtime. No personal data. Public so the parent online form can use the
   // scanner later, and so phones can cache them.
   "/ocr",
+  // Claude connector (Dylan, 1 Dec 2026). Claude calls these with no
+  // session cookie: /api/mcp checks its own bearer token on every request,
+  // the register/token endpoints are the OAuth flow itself, and the
+  // approve handler checks the session itself. The approval page
+  // (/connect/authorize) is outside every protected area, so it redirects
+  // to /login itself, keeping the request in callbackUrl.
+  "/api/mcp",
+  "/api/connector",
 ];
 
 // Areas that genuinely require a session. Everything outside these is

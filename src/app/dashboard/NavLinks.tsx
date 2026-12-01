@@ -73,6 +73,7 @@ const SETTINGS_PAGES: { slug: string; label: string }[] = [
   { slug: "trash", label: "Trash" },
   { slug: "billing", label: "Billing" },
   { slug: "backup", label: "Backup & export" },
+  { slug: "claude", label: "Claude" },
 ];
 
 // Permission(s) each settings page needs (any one is enough), by slug so
@@ -84,6 +85,9 @@ const SETTINGS_REQUIRES: Record<string, string[]> = {
   trash: ["MANAGE_TEAM"],
   activity: ["VIEW_ACTIVITY_LOG"],
   backup: ["EXPORT_DATA"],
+  // Owners/admins only (the page and API check the role itself);
+  // MANAGE_TEAM is the closest permission for hiding the link.
+  claude: ["MANAGE_TEAM"],
 };
 
 // Which permission(s) a nav link needs -- any one of them is enough. A
