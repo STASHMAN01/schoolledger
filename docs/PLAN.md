@@ -163,7 +163,7 @@ Still parked: AI reading of handwritten enrolment forms (per-scan API
 cost, and children's data sent to a third party -- needs a POPIA check
 first). A Claude subscription can't power this; it would be the paid API.
 
-## Claude connector — PROPOSED 1 Dec 2026, awaiting Dylan's sign-off
+## Claude connector — signed off by Dylan 1 Dec 2026
 
 Goal: a school's staff connect their own Claude to Crechely (claude.ai
 Settings > Connectors > custom connector) and use it as a second way into
@@ -223,15 +223,22 @@ Steps (one at a time, each reviewed):
 6. `add_child` / `update_child`, after the POPIA sign-off.
 Later, separate phase: payment import page for schools without Claude.
 
-Questions for Dylan before step 1:
-- Who may connect: everyone with a login (limited to their own access,
-  suggested) or owners/admins only?
-- POPIA: what the tools return goes into that person's Claude chat
-  (Anthropic). Per-school opt-in switch, off by default (suggested), and
-  a line in the privacy policy?
-- Children have no payment-reference field, so payments match by
-  child/parent name. Add a per-child reference shown on statements?
-  (second small migration)
+Decisions (Dylan, 1 Dec 2026):
+- Only owners and admins can connect.
+- Per-school switch, OFF by default. Aimed at Dylan and schools that
+  want things faster; a setup fee is possible (pricing not decided — no
+  marketing copy about it until it is). Privacy policy gets a line.
+- Payment references must be flexible: parents don't always use the
+  same one. Each child gets a suggested reference shown on statements,
+  but matching never depends on it:
+  - match on any of: the suggested reference, child name/surname,
+    parent/guardian name, or a reference remembered for that child;
+  - when a payment is confirmed against a child with a new reference,
+    that reference is remembered for the child (many per child), so it
+    matches automatically next time;
+  - one clear match → record; several or none → Claude asks, never
+    guesses. Needs a migration (suggested reference + remembered
+    references table), shown to Dylan first.
 
 ## Parked (do not build without explicit sign-off)
 
