@@ -72,6 +72,10 @@ export function describeAuditAction(row: AuditRow): string {
       return `added ${m.childFirstName ?? "a child"}'s ${String(m.document ?? "document").toLowerCase()}`;
     case "child.document.removed":
       return `removed ${m.childFirstName ?? "a child"}'s ${String(m.document ?? "document").toLowerCase()}`;
+    case "holidayMode.on":
+      return m.until ? `switched holiday mode on until ${m.until}` : "switched holiday mode on";
+    case "holidayMode.off":
+      return "switched holiday mode off";
     case "child.document.linked":
       return `linked ${m.childFirstName ?? "a child"}'s ${String(m.document ?? "document").toLowerCase()} to ${m.guardian ?? "a parent"}`;
     case "child.document.parentUploaded":

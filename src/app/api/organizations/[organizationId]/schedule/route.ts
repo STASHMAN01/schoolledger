@@ -1,4 +1,5 @@
 import { NextRequest, NextResponse } from "next/server";
+import { holidayState } from "@/lib/holidayMode";
 import { z } from "zod";
 import { db } from "@/lib/db";
 import { requireMembership, TenantAccessError } from "@/lib/tenant";
@@ -39,12 +40,17 @@ export async function GET(req: NextRequest, { params }: Params) {
 
     // The school's time zone lets a tablet chime on school time even if its
     // own clock is set elsewhere.
-    const org = await db.organization.findUnique({ where: { id: organizationId }, select: { timezone: true } });
+    const org = await db.organization.findUnique({
+      where: { id: organizationId },
+      select: { timezone: true, holidayMode: true, holidayModeUntil: true },
+    });
 
     return NextResponse.json({
       category,
       items: sortScheduleItems(items),
       timezone: org?.timezone ?? "Africa/Johannesburg",
+      // Holiday mode: tablets stay quiet (src/lib/holidayMode.ts).
+      holiday: org ? holidayState(org) : { on: false, until: null },
     });
   } catch (err) {
     return handleApiError(err);

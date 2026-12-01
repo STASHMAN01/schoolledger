@@ -9,6 +9,7 @@ import { useCallback, useEffect, useRef, useState } from "react";
 import Link from "next/link";
 import { useRouter, useSearchParams } from "next/navigation";
 import { useOrg } from "../OrgContext";
+import { HolidayModeCard } from "./HolidayModeCard";
 import { TodoList } from "../TodoList";
 import { useTour } from "../TourContext";
 import { Tile, TileHeader } from "../DashboardTile";
@@ -207,6 +208,8 @@ export default function CentreManagementHomePage() {
           ) : undefined
         }
       />
+
+      <HolidayModeCard />
 
       <div className="grid gap-6 lg:grid-cols-[1fr_20rem]">
         {/* Left: tiles, then activity */}

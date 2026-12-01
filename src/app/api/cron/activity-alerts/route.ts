@@ -1,5 +1,6 @@
 import { NextRequest, NextResponse } from "next/server";
 import { db } from "@/lib/db";
+import { notOnHolidayWhere } from "@/lib/holidayMode";
 import { hasActiveAccess } from "@/lib/billing/access";
 import { schoolClock, schoolDateValue, isSummaryDue } from "@/lib/dailySummary";
 import { CLASSWORK_REMINDER_HOUR } from "@/lib/lessonPlan";
@@ -25,7 +26,8 @@ export async function GET(req: NextRequest) {
     where: {
       role: "TEACHER",
       assignedCategoryId: { not: null },
-      organization: { deletedAt: null },
+      // Holiday mode: no alerts while the school is closed (lib/holidayMode.ts).
+      organization: { deletedAt: null, ...notOnHolidayWhere() },
       user: { pushDevices: { some: {} } },
     },
     select: {

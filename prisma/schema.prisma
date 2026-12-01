@@ -187,6 +187,13 @@ model Organization {
   // from src/lib/documents.ts. Default: birth certificate, clinic card and
   // an ID for each parent/guardian.
   requiredDocuments    String[]  @default(["BIRTH_CERTIFICATE", "CLINIC_CARD", "GUARDIAN_ID"])
+  // Holiday mode (Dylan, 1 Dec 2026): an admin switch that silences the
+  // routine alarms/chimes on class tablets and the daily alert pushes while
+  // the school is closed. Optional reopening date (date-only, midnight UTC
+  // like other calendar dates): from that day on it's off by itself.
+  // See src/lib/holidayMode.ts.
+  holidayMode          Boolean   @default(false)
+  holidayModeUntil     DateTime?
   paystackCustomerCode     String?  @unique
   paystackSubscriptionCode String?  @unique
   paystackPlanCode         String?

@@ -1264,3 +1264,19 @@ Dylan: a parent uploaded their ID, then the guardians were added from the birth 
 - On the child's Documents card, each unlinked parent ID has "Link to a parent" (`src/components/LinkIdToParent.tsx`). It reads the ID on the device and suggests whose it is: the last 4 digits of a guardian's ID number, else name, else surname (`matchScore`); no suggestion when two parents tie. "Link to <name>" confirms; "Or choose" picks by hand (parents still missing an ID listed first; used directly for PDFs or when nothing can be read). If that parent has no ID number yet, the one read is filled in.
 - New `PATCH /api/organizations/[org]/children/[child]/documents/[document]` `{ guardianId }`: MANAGE_CHILDREN, GUARDIAN_ID documents only, the guardian must belong to the same child; audit `child.document.linked` ("linked X's parent/guardian ID to <name>").
 - Checked in a browser: the panel, the by-hand path and the PATCH request.
+
+## Holiday mode (1 Dec 2026) — SCHEMA CHANGE, awaiting Dylan's approval before merge
+
+Dylan: an admin-only holiday mode button that disables the alarms so they don't ring every day when there are no children.
+
+- Centre home: admins get "Holiday mode — switch off the alarms while the school is closed" (collapsed), with an optional "School reopens on" date; while on, everyone sees "Holiday mode is on … until the school reopens on <date>" and admins get "Switch off holiday mode". `GET/PUT /api/organizations/[org]/holiday-mode` (PUT: ADMIN only; reopening date must be after today; audit `holidayMode.on` / `holidayMode.off`).
+- While on (`src/lib/holidayMode.ts`, tests): the browser routine chimes don't run (no "Start the day" bar; a running tablet stops within 10 minutes); in the Android app (`RoutineSync`) the routine alarms are cleared and the tablet's own extra alarms are paused, remembering which were on, and restored exactly when it's off; the daily alert pushes (`/api/cron/todo-alerts`, `/api/cron/activity-alerts`) skip the school. With a reopening date it's off by itself from that day. `GET /schedule` now also returns `holiday`.
+- Limitation: the app tablets pick up the change when the Crechely app is opened or comes back to the front; a tablet left closed keeps its alarms until then.
+- Event-triggered pushes (e.g. a task assigned) are not affected; only the daily/routine alarms.
+
+Schema change (not yet applied — merging to main applies it via the Vercel build's `prisma db push`):
+
+```sql
+ALTER TABLE "organizations" ADD COLUMN "holidayMode" BOOLEAN NOT NULL DEFAULT false,
+ADD COLUMN "holidayModeUntil" TIMESTAMP(3);
+```

@@ -4,22 +4,69 @@
 // class timetable. The app can't read the timetable itself, so this quietly
 // hands it over whenever the dashboard opens (and again when the app comes
 // back to the front). Does nothing in a normal browser.
+//
+// Holiday mode (lib/holidayMode.ts, Dylan 1 Dec 2026): while it's on, the
+// routine alarms are cleared from the tablet and the tablet's own extra
+// alarms are paused (remembering which were on); when it's off again the
+// routine is handed back and exactly those alarms come back on.
 import { useEffect } from "react";
 import { useOrg } from "./OrgContext";
-import { appRoutineEnabled, appSetRoutine, inApp } from "@/lib/appBridge";
+import { appGetAlarms, appRoutineEnabled, appSetAlarms, appSetRoutine, inApp } from "@/lib/appBridge";
+import { pauseAlarms, restoreAlarms } from "@/lib/holidayMode";
 
 type Item = { dayOfWeek: number; startTime: string; activity: string };
+
+// Which of this tablet's own alarms were on before holiday mode paused them.
+const PAUSED_KEY = "crechely.holidayPausedAlarms";
+
+function readPaused(): number[] | null {
+  try {
+    const v = localStorage.getItem(PAUSED_KEY);
+    return v ? (JSON.parse(v) as number[]) : null;
+  } catch {
+    return null;
+  }
+}
+
+function writePaused(ids: number[] | null) {
+  try {
+    if (ids) localStorage.setItem(PAUSED_KEY, JSON.stringify(ids));
+    else localStorage.removeItem(PAUSED_KEY);
+  } catch {
+    // Storage unavailable: the alarms stay as they are.
+  }
+}
 
 export function RoutineSync() {
   const { organizationId, role } = useOrg();
 
   useEffect(() => {
-    if (role !== "TEACHER" || !inApp()) return;
+    if (!inApp()) return;
     let cancelled = false;
 
     async function sync() {
-      if (!appRoutineEnabled()) return;
       try {
+        const hRes = await fetch(`/api/organizations/${organizationId}/holiday-mode`);
+        if (!hRes.ok || cancelled) return;
+        const onHoliday = Boolean(((await hRes.json()) as { holiday?: { on?: boolean } }).holiday?.on);
+
+        // The tablet's own alarms (any role).
+        const paused = readPaused();
+        if (onHoliday && !paused) {
+          const { alarms, wereOn } = pauseAlarms(appGetAlarms());
+          writePaused(wereOn);
+          appSetAlarms(alarms);
+        } else if (!onHoliday && paused) {
+          appSetAlarms(restoreAlarms(appGetAlarms(), paused));
+          writePaused(null);
+        }
+
+        // The class routine (teachers).
+        if (role !== "TEACHER" || !appRoutineEnabled()) return;
+        if (onHoliday) {
+          appSetRoutine([]);
+          return;
+        }
         const res = await fetch(`/api/organizations/${organizationId}/schedule`);
         if (!res.ok) return;
         const data = (await res.json()) as { items?: Item[] };

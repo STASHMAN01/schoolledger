@@ -34,6 +34,9 @@ export function RoutineSounds() {
   const [muted, setMuted] = useState(false);
   const [keepAwake, setKeepAwake] = useState(true);
   const [banner, setBanner] = useState<RoutineAlert | null>(null);
+  // Holiday mode (lib/holidayMode.ts): no bar, no chimes.
+  const [holiday, setHoliday] = useState(false);
+  const holidayRef = useRef(false);
 
   const audioRef = useRef<AudioContext | null>(null);
   const lastMinutesRef = useRef(0);
@@ -61,6 +64,9 @@ export function RoutineSounds() {
       const data = await res.json();
       const tz: string = data.timezone ?? "Africa/Johannesburg";
       const list: RoutineItem[] = data.items ?? [];
+      const onHoliday = Boolean(data.holiday?.on);
+      holidayRef.current = onHoliday;
+      setHoliday(onHoliday);
       setItems(list);
       setTimezone(tz);
       setHasToday(alertsForDay(list, schoolClock(tz).weekday).length > 0);
@@ -101,7 +107,7 @@ export function RoutineSounds() {
       if (clock.minutes < lastMinutesRef.current) lastMinutesRef.current = clock.minutes; // passed midnight
       const due = dueAlert(alerts, lastMinutesRef.current, clock.minutes);
       lastMinutesRef.current = clock.minutes;
-      if (!due) return;
+      if (!due || holidayRef.current) return;
       setBanner(due);
       if (bannerTimer.current) clearTimeout(bannerTimer.current);
       bannerTimer.current = setTimeout(() => setBanner(null), BANNER_MS);
@@ -166,7 +172,7 @@ export function RoutineSounds() {
     }
   }
 
-  if (!isTeacher || items.length === 0) return null;
+  if (!isTeacher || items.length === 0 || holiday) return null;
 
   if (!on) {
     if (!hasToday) return null;
