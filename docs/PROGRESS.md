@@ -1265,7 +1265,7 @@ Dylan: a parent uploaded their ID, then the guardians were added from the birth 
 - New `PATCH /api/organizations/[org]/children/[child]/documents/[document]` `{ guardianId }`: MANAGE_CHILDREN, GUARDIAN_ID documents only, the guardian must belong to the same child; audit `child.document.linked` ("linked X's parent/guardian ID to <name>").
 - Checked in a browser: the panel, the by-hand path and the PATCH request.
 
-## Holiday mode (1 Dec 2026) — SCHEMA CHANGE, awaiting Dylan's approval before merge
+## Holiday mode (1 Dec 2026) — schema change approved by Dylan and applied 1 Dec 2026
 
 Dylan: an admin-only holiday mode button that disables the alarms so they don't ring every day when there are no children.
 
@@ -1274,7 +1274,7 @@ Dylan: an admin-only holiday mode button that disables the alarms so they don't 
 - Limitation: the app tablets pick up the change when the Crechely app is opened or comes back to the front; a tablet left closed keeps its alarms until then.
 - Event-triggered pushes (e.g. a task assigned) are not affected; only the daily/routine alarms.
 
-Schema change (not yet applied — merging to main applies it via the Vercel build's `prisma db push`):
+Schema change (approved by Dylan; applied by the Vercel build's `prisma db push`, log: "Your database is now in sync"):
 
 ```sql
 ALTER TABLE "organizations" ADD COLUMN "holidayMode" BOOLEAN NOT NULL DEFAULT false,
