@@ -56,7 +56,10 @@ async function handle(msg: JsonRpcRequest, ctx: ConnectorContext) {
           "Recording a bank payment: match_payment first; if it's clear, tell the user the child and amount and " +
           "get a yes, then record_payment; if not clear, ask which child. " +
           "Adding or changing a child: show the user every detail you'll save and get a yes first. " +
-          "Files (photos, scans) can't be sent through this connector: point the user to the Crechely page instead.",
+          "Files (photos, scans) can't be sent through this connector: use create_upload_link. " +
+          "Beyond the dedicated tools, list_actions shows everything else an admin can do (events, payment types, " +
+          "guardians, documents, attendance, reports, medicine, lesson plans, settings, team...), run with do_action. " +
+          "Anything that changes data or sends email needs the user's yes first.",
       });
     }
     case "ping":

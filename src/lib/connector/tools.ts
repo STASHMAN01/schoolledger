@@ -8,6 +8,7 @@ import type { ConnectorContext } from "./server";
 import { READ_TOOLS } from "./readTools";
 import { PAYMENT_TOOLS } from "./paymentTools";
 import { CHILD_TOOLS } from "./childTools";
+import { ACTION_TOOLS } from "./actionTools";
 
 export type ToolContent =
   | { type: "text"; text: string }
@@ -46,4 +47,5 @@ export const TOOLS: ConnectorTool[] = [
   ...READ_TOOLS,
   ...PAYMENT_TOOLS,
   ...CHILD_TOOLS,
+  ...ACTION_TOOLS,
 ];

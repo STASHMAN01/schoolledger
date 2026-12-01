@@ -115,6 +115,11 @@ export const PUBLIC_PATHS = [
   // to /login itself, keeping the request in callbackUrl.
   "/api/mcp",
   "/api/connector",
+  // One-time upload links Claude hands out (src/lib/connector/uploadLink.ts):
+  // the signed token is what's checked, so they work on a phone that isn't
+  // signed in.
+  "/upload",
+  "/api/upload-link",
 ];
 
 // Areas that genuinely require a session. Everything outside these is

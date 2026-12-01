@@ -6,6 +6,7 @@ import { hasActiveAccess } from "@/lib/billing/access";
 import { REQUEST_METHOD_HEADER, REQUEST_PATH_HEADER } from "@/lib/requestMethod";
 import { teacherMayCall } from "@/lib/teacherAccess";
 import { getEffectivePermissions } from "@/lib/permissions";
+import { currentConnectorActor } from "@/lib/connector/actor";
 
 export class TenantAccessError extends Error {
   status: number;
@@ -54,8 +55,15 @@ export async function requireMembership(
     allowWhenReadOnly?: boolean;
   }
 ) {
-  const session = await auth();
-  const userId = session?.user?.id;
+  // A Claude connector call (src/lib/connector/actor.ts) acts as the
+  // connected owner/admin, for their own school only; everything below
+  // (membership, role, read-only mode, permissions) applies unchanged.
+  const actor = currentConnectorActor();
+  if (actor && actor.organizationId !== organizationId) {
+    throw new TenantAccessError("Not found.", 404);
+  }
+  const session = actor ? null : await auth();
+  const userId = actor?.userId ?? session?.user?.id;
   if (!userId) {
     throw new TenantAccessError("Not signed in.", 401);
   }
@@ -107,9 +115,9 @@ export async function requireMembership(
   // until it's added there. Path and method come from middleware; if
   // either is missing, refuse.
   if (membership.role === "TEACHER") {
-    const h = await headers();
-    const method = h.get(REQUEST_METHOD_HEADER);
-    const path = h.get(REQUEST_PATH_HEADER);
+    const h = actor ? null : await headers();
+    const method = actor ? actor.method : h!.get(REQUEST_METHOD_HEADER);
+    const path = actor ? actor.path : h!.get(REQUEST_PATH_HEADER);
     if (!method || !path || !teacherMayCall(method, path)) {
       throw new TenantAccessError("Not allowed for your role.", 403);
     }
@@ -130,7 +138,7 @@ export async function requireMembership(
     // request (overwriting anything the client sent). If it's missing we
     // treat the request as a write -- fail closed.
     if (organization && !hasActiveAccess(organization)) {
-      const method = ((await headers()).get(REQUEST_METHOD_HEADER) ?? "").toUpperCase();
+      const method = (actor ? actor.method : ((await headers()).get(REQUEST_METHOD_HEADER) ?? "")).toUpperCase();
       if (method !== "GET" && method !== "HEAD") {
         throw new TenantAccessError(
           "This school is read-only because its subscription has ended. An admin can resubscribe under Settings → Billing.",

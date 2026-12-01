@@ -219,6 +219,17 @@ entire build", taken as the POPIA sign-off: connector off by default per
 school (owners/admins only) plus a privacy-policy paragraph. Joint
 check of what works still to do.
 
+Full admin access (Dylan, 1 Dec 2026: "everything an admin can do, I
+want Claude to be able to do"). Decisions: parent/staff emails yes,
+after the user's OK; deleting: Dylan chose "request only, approvals stay
+in the app", but deletion requests have executed at once since 4 Oct
+2026, so deleting children/classes/payments isn't offered at all (smaller
+deletes like a document or event after the user's OK; restore from
+Trash OK); team management yes, after the user's OK; documents/photos
+via one-time upload links (30 min). Not offered: approving deletions,
+the school's Crechely subscription (billing), deleting the school, the
+backup download, full ID numbers, teacher-only actions. — shipped.
+
 Steps (one at a time, each reviewed):
 1. OAuth for connectors — **needs a migration** (client/token tables):
    SQL shown to Dylan first.
