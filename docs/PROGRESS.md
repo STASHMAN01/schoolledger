@@ -1280,3 +1280,4 @@ Schema change (approved by Dylan; applied by the Vercel build's `prisma db push`
 ALTER TABLE "organizations" ADD COLUMN "holidayMode" BOOLEAN NOT NULL DEFAULT false,
 ADD COLUMN "holidayModeUntil" TIMESTAMP(3);
 ```
+- 1 Dec follow-up (alarms still ringing after holiday mode went live): the Android app does clear its alarms when told (`setRoutine([])` cancels every routine alarm; disabled extra alarms don't ring), so no app update is needed. Tablets only hear about it when the website code runs: on opening, coming back to the front, and now also every 10 minutes while open (`RoutineSync`). A tablet left open since before the update runs the old website code until the app is closed and reopened once.

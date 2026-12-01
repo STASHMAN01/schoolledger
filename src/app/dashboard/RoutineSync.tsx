@@ -18,6 +18,7 @@ type Item = { dayOfWeek: number; startTime: string; activity: string };
 
 // Which of this tablet's own alarms were on before holiday mode paused them.
 const PAUSED_KEY = "crechely.holidayPausedAlarms";
+const RECHECK_MS = 10 * 60 * 1000;
 
 function readPaused(): number[] | null {
   try {
@@ -87,8 +88,12 @@ export function RoutineSync() {
       if (document.visibilityState === "visible") sync();
     };
     document.addEventListener("visibilitychange", onVisible);
+    // A class tablet often stays open on one page all day, so check again
+    // every 10 minutes too (holiday mode switched on/off, timetable edits).
+    const timer = setInterval(sync, RECHECK_MS);
     return () => {
       cancelled = true;
+      clearInterval(timer);
       document.removeEventListener("visibilitychange", onVisible);
     };
   }, [organizationId, role]);
