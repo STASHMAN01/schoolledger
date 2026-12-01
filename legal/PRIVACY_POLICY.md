@@ -149,6 +149,20 @@ Service. Each only sees the minimum data needed to do its specific job:
   billing goes live, the payment processor (planned: **Paystack**) will
   be named here and this policy updated before that feature launches.
 
+**Claude connector (optional, off unless your school switches it on).**
+A school's owner or admin can connect their own Claude account (from
+Anthropic) to Crechely under Settings > Claude. While it's connected,
+the information that person asks Claude about (for example a child's
+statement, a class's day with its photos, or who owes fees) is sent from
+Crechely to that person's Claude account, and anything they ask Claude
+to record is saved in Crechely under their name. This happens only on
+the school's instructions: Crechely doesn't send anything to Claude
+unless the school has switched the connector on and an owner/admin has
+connected and asked for it. Anthropic is not a Crechely subprocessor; it
+handles that information under the school user's own agreement with
+Anthropic. The school can switch the connector off, or disconnect any
+connection, at any time.
+
 We do not sell personal information, and we do not share it with anyone
 else except: (a) the subprocessors above, each bound by their own
 confidentiality/data-processing terms; (b) if legally compelled (e.g. a

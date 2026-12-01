@@ -16,7 +16,7 @@
 import { useCallback, useEffect, useMemo, useState } from "react";
 import Link from "next/link";
 import { useOrg } from "../../OrgContext";
-import { Badge, Button, Card, EmptyState, Input, PageHeader } from "@/components/ui";
+import { Badge, Button, Card, EmptyState, Input, LinkButton, PageHeader } from "@/components/ui";
 import { HorizontalBars, type BarRow } from "@/components/HorizontalBars";
 import { AddChildForm } from "@/components/AddChildForm";
 import { ImportChildrenCsv } from "@/components/ImportChildrenCsv";
@@ -191,9 +191,14 @@ export default function EnrolledPage() {
         description="Every class and the children in it, then gender and age. Add children here."
         actions={
           canManage && !showAdd ? (
-            <Button size="sm" onClick={() => setShowAdd(true)}>
-              Add child
-            </Button>
+            <>
+              <LinkButton href="/dashboard/centre/enrolled/photos" variant="secondary" size="sm">
+                Bulk profile photos
+              </LinkButton>
+              <Button size="sm" onClick={() => setShowAdd(true)}>
+                Add child
+              </Button>
+            </>
           ) : undefined
         }
       />

@@ -37,6 +37,7 @@ export function toStatementChild(c: StatementChildRow): StatementChildInput {
     firstName: c.firstName,
     lastName: c.lastName,
     parentName: c.parentName,
+    paymentReference: c.paymentReference,
     category: c.category,
     creditBalanceCents: c.creditBalance?.amountCents ?? 0,
     entries: c.planEntries.map((e) => ({

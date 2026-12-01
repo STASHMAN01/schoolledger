@@ -5,6 +5,7 @@ import { handleApiError } from "@/lib/apiError";
 import { logAudit } from "@/lib/audit";
 import { buildStatementFilename, generateStatementPdf } from "@/lib/billing/statementPdf";
 import { statementChildInclude, toStatementChild } from "@/lib/billing/statementData";
+import { ensurePaymentReferences } from "@/lib/billing/paymentReference";
 
 type Params = { params: Promise<{ organizationId: string; childId: string }> };
 
@@ -32,6 +33,7 @@ export async function GET(req: NextRequest, { params }: Params) {
     }
 
     const childIds = [childId, ...siblingIds];
+    await ensurePaymentReferences(organizationId, childIds);
     const children = await db.child.findMany({
       where: { id: { in: childIds }, organizationId },
       include: statementChildInclude(year),
