@@ -1264,3 +1264,138 @@ Dylan: a parent uploaded their ID, then the guardians were added from the birth 
 - On the child's Documents card, each unlinked parent ID has "Link to a parent" (`src/components/LinkIdToParent.tsx`). It reads the ID on the device and suggests whose it is: the last 4 digits of a guardian's ID number, else name, else surname (`matchScore`); no suggestion when two parents tie. "Link to <name>" confirms; "Or choose" picks by hand (parents still missing an ID listed first; used directly for PDFs or when nothing can be read). If that parent has no ID number yet, the one read is filled in.
 - New `PATCH /api/organizations/[org]/children/[child]/documents/[document]` `{ guardianId }`: MANAGE_CHILDREN, GUARDIAN_ID documents only, the guardian must belong to the same child; audit `child.document.linked` ("linked X's parent/guardian ID to <name>").
 - Checked in a browser: the panel, the by-hand path and the PATCH request.
+
+## Claude connector, step 1: sign-in (1 Dec 2026) — NOT MERGED, schema awaiting Dylan's OK
+
+Plan: docs/PLAN.md "Claude connector" (signed off 1 Dec 2026). Step 1 lets an owner/admin connect their own Claude to Crechely. Branch `claude/happy-heisenberg-2ylwl6`.
+
+- Per-school switch, **off by default**: Settings > Claude (both modes; owners/admins only, checked by role in the page and API). Shows the address to paste into Claude (`https://www.crechely.co.za/api/mcp`) and the number of active connections. Switching off cuts every connection immediately. Audit: `connector.switchedOn` / `connector.switchedOff`.
+- OAuth 2.1 for MCP: `/.well-known/oauth-authorization-server`, `/.well-known/oauth-protected-resource` (+ `/api/mcp` path variant), client registration `POST /api/connector/register` (https or loopback redirects only, rate-limited), approval page `/connect/authorize` (sign in, pick school, Allow/Cancel; shows the app name and the site it returns to) posting to `/api/connector/authorize` (re-checks everything; audit `connector.connected`), token endpoint `POST /api/connector/token` (PKCE S256 required, codes single-use and 10 min, access tokens 1 h, refresh tokens rotate and last 30 days unused).
+- Every token use re-checks: still ADMIN of that school, not a class profile, email verified, school not deleted, connector switched on, and the user's tokenVersion unchanged ("log out everywhere" / password change also cuts Claude). Secrets are stored only as SHA-256 hashes.
+- `/api/mcp`: stateless Streamable HTTP JSON-RPC (initialize, ping, tools/list, tools/call). One tool for now, `connection_info` (school + who it acts as), so the sign-in can be tested from claude.ai. Read tools are step 2.
+- `/api/mcp` and `/api/connector` added to the session-free paths (they check tokens themselves); `/connect/authorize` redirects to `/login?callbackUrl=…` itself.
+- Tests: `src/lib/connector/core.test.ts` (PKCE, redirect URI rules, secrets), publicPaths. Full suite 351 passing, lint/tsc clean, `next build` OK.
+- Checked end to end against a throwaway local Postgres with made-up users ("Test Admin", "Test Accountant"): signed-out → login → back to approval; accountant gets "owners and admins only"; switched-off message; Allow → code with state; wrong PKCE verifier refused; code reuse refused; token exchange; MCP initialize / tools/list / connection_info; refresh rotates and the old access and refresh tokens stop working; switching off → 401 and refresh refused.
+- Not yet tested from claude.ai itself (needs the live site).
+- Note: the Vercel build command is `prisma generate && prisma db push --accept-data-loss && next build`, so merging to main applies the schema. Preview builds have no DATABASE_URL and fail before touching any database.
+
+Schema change, NOT yet applied (needs Dylan's OK). Additive only: two new nullable/defaulted columns and four new tables, no existing data touched. Also adds `Child.paymentReference` and `child_payment_references` for step 3 (flexible references), so step 3 needs no second migration.
+
+```sql
+-- AlterTable
+ALTER TABLE "organizations" ADD COLUMN     "claudeConnectorEnabled" BOOLEAN NOT NULL DEFAULT false;
+
+-- AlterTable
+ALTER TABLE "children" ADD COLUMN     "paymentReference" TEXT;
+
+-- CreateTable
+CREATE TABLE "connector_clients" (
+    "id" TEXT NOT NULL,
+    "name" TEXT NOT NULL,
+    "redirectUris" TEXT[],
+    "clientSecretHash" TEXT,
+    "createdAt" TIMESTAMP(3) NOT NULL DEFAULT CURRENT_TIMESTAMP,
+
+    CONSTRAINT "connector_clients_pkey" PRIMARY KEY ("id")
+);
+
+-- CreateTable
+CREATE TABLE "connector_auth_codes" (
+    "codeHash" TEXT NOT NULL,
+    "clientId" TEXT NOT NULL,
+    "userId" TEXT NOT NULL,
+    "organizationId" TEXT NOT NULL,
+    "redirectUri" TEXT NOT NULL,
+    "codeChallenge" TEXT NOT NULL,
+    "scope" TEXT NOT NULL,
+    "expiresAt" TIMESTAMP(3) NOT NULL,
+    "usedAt" TIMESTAMP(3),
+    "createdAt" TIMESTAMP(3) NOT NULL DEFAULT CURRENT_TIMESTAMP,
+
+    CONSTRAINT "connector_auth_codes_pkey" PRIMARY KEY ("codeHash")
+);
+
+-- CreateTable
+CREATE TABLE "connector_grants" (
+    "id" TEXT NOT NULL,
+    "clientId" TEXT NOT NULL,
+    "userId" TEXT NOT NULL,
+    "organizationId" TEXT NOT NULL,
+    "scope" TEXT NOT NULL,
+    "accessTokenHash" TEXT NOT NULL,
+    "accessExpiresAt" TIMESTAMP(3) NOT NULL,
+    "refreshTokenHash" TEXT NOT NULL,
+    "refreshExpiresAt" TIMESTAMP(3) NOT NULL,
+    "userTokenVersion" INTEGER NOT NULL,
+    "lastUsedAt" TIMESTAMP(3),
+    "revokedAt" TIMESTAMP(3),
+    "revokedByUserId" TEXT,
+    "createdAt" TIMESTAMP(3) NOT NULL DEFAULT CURRENT_TIMESTAMP,
+
+    CONSTRAINT "connector_grants_pkey" PRIMARY KEY ("id")
+);
+
+-- CreateTable
+CREATE TABLE "child_payment_references" (
+    "id" TEXT NOT NULL,
+    "organizationId" TEXT NOT NULL,
+    "childId" TEXT NOT NULL,
+    "reference" TEXT NOT NULL,
+    "addedByUserId" TEXT,
+    "createdAt" TIMESTAMP(3) NOT NULL DEFAULT CURRENT_TIMESTAMP,
+
+    CONSTRAINT "child_payment_references_pkey" PRIMARY KEY ("id")
+);
+
+-- CreateIndex
+CREATE INDEX "connector_auth_codes_expiresAt_idx" ON "connector_auth_codes"("expiresAt");
+
+-- CreateIndex
+CREATE UNIQUE INDEX "connector_grants_accessTokenHash_key" ON "connector_grants"("accessTokenHash");
+
+-- CreateIndex
+CREATE UNIQUE INDEX "connector_grants_refreshTokenHash_key" ON "connector_grants"("refreshTokenHash");
+
+-- CreateIndex
+CREATE INDEX "connector_grants_organizationId_idx" ON "connector_grants"("organizationId");
+
+-- CreateIndex
+CREATE INDEX "connector_grants_userId_idx" ON "connector_grants"("userId");
+
+-- CreateIndex
+CREATE INDEX "child_payment_references_organizationId_reference_idx" ON "child_payment_references"("organizationId", "reference");
+
+-- CreateIndex
+CREATE UNIQUE INDEX "child_payment_references_childId_reference_key" ON "child_payment_references"("childId", "reference");
+
+-- CreateIndex
+CREATE UNIQUE INDEX "children_organizationId_paymentReference_key" ON "children"("organizationId", "paymentReference");
+
+-- AddForeignKey
+ALTER TABLE "connector_auth_codes" ADD CONSTRAINT "connector_auth_codes_clientId_fkey" FOREIGN KEY ("clientId") REFERENCES "connector_clients"("id") ON DELETE CASCADE ON UPDATE CASCADE;
+
+-- AddForeignKey
+ALTER TABLE "connector_auth_codes" ADD CONSTRAINT "connector_auth_codes_userId_fkey" FOREIGN KEY ("userId") REFERENCES "users"("id") ON DELETE CASCADE ON UPDATE CASCADE;
+
+-- AddForeignKey
+ALTER TABLE "connector_auth_codes" ADD CONSTRAINT "connector_auth_codes_organizationId_fkey" FOREIGN KEY ("organizationId") REFERENCES "organizations"("id") ON DELETE CASCADE ON UPDATE CASCADE;
+
+-- AddForeignKey
+ALTER TABLE "connector_grants" ADD CONSTRAINT "connector_grants_clientId_fkey" FOREIGN KEY ("clientId") REFERENCES "connector_clients"("id") ON DELETE CASCADE ON UPDATE CASCADE;
+
+-- AddForeignKey
+ALTER TABLE "connector_grants" ADD CONSTRAINT "connector_grants_userId_fkey" FOREIGN KEY ("userId") REFERENCES "users"("id") ON DELETE CASCADE ON UPDATE CASCADE;
+
+-- AddForeignKey
+ALTER TABLE "connector_grants" ADD CONSTRAINT "connector_grants_organizationId_fkey" FOREIGN KEY ("organizationId") REFERENCES "organizations"("id") ON DELETE CASCADE ON UPDATE CASCADE;
+
+-- AddForeignKey
+ALTER TABLE "child_payment_references" ADD CONSTRAINT "child_payment_references_organizationId_fkey" FOREIGN KEY ("organizationId") REFERENCES "organizations"("id") ON DELETE CASCADE ON UPDATE CASCADE;
+
+-- AddForeignKey
+ALTER TABLE "child_payment_references" ADD CONSTRAINT "child_payment_references_childId_fkey" FOREIGN KEY ("childId") REFERENCES "children"("id") ON DELETE CASCADE ON UPDATE CASCADE;
+
+-- AddForeignKey
+ALTER TABLE "child_payment_references" ADD CONSTRAINT "child_payment_references_addedByUserId_fkey" FOREIGN KEY ("addedByUserId") REFERENCES "users"("id") ON DELETE SET NULL ON UPDATE CASCADE;
+
+```

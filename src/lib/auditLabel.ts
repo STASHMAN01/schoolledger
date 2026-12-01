@@ -30,6 +30,12 @@ export function redactMoneyMetadata<T extends { action: string; metadata: unknow
 export function describeAuditAction(row: AuditRow): string {
   const m = meta(row);
   switch (row.action) {
+    case "connector.connected":
+      return `connected ${m.app ?? "an app"} (Claude connector)`;
+    case "connector.switchedOn":
+      return "switched the Claude connector on";
+    case "connector.switchedOff":
+      return "switched the Claude connector off";
     case "organization.created":
       return "created the school account";
     case "category.created":
