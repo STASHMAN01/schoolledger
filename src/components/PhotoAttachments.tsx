@@ -67,7 +67,9 @@ export function PhotoAttachments({
   onChanged,
 }: {
   organizationId: string;
-  kind: "CLASSWORK" | "REPORT";
+  // STATIONERY_DELIVERY / STATIONERY_LIST (2 Dec 2026): photos of a
+  // stationery drop-off, or a photo/PDF of a class's printed list.
+  kind: "CLASSWORK" | "REPORT" | "STATIONERY_DELIVERY" | "STATIONERY_LIST";
   targetId: string;
   photos: Photo[];
   canAdd: boolean;
@@ -91,10 +93,16 @@ export function PhotoAttachments({
           method: "POST",
           headers: { "Content-Type": "application/json" },
           body: JSON.stringify({
-            kind,
+            kind: kind.startsWith("STATIONERY") ? "STATIONERY" : kind,
             contentType,
             sizeBytes: blob.size,
-            ...(kind === "CLASSWORK" ? { classworkEntryId: targetId } : { childReportId: targetId }),
+            ...(kind === "CLASSWORK"
+              ? { classworkEntryId: targetId }
+              : kind === "REPORT"
+                ? { childReportId: targetId }
+                : kind === "STATIONERY_DELIVERY"
+                  ? { stationeryDeliveryId: targetId }
+                  : { stationeryListId: targetId }),
           }),
         });
         const started = await start.json().catch(() => ({}));
@@ -144,12 +152,18 @@ export function PhotoAttachments({
                 rel="noopener noreferrer"
                 className="block"
               >
-                {/* eslint-disable-next-line @next/next/no-img-element -- signed, short-lived URL from our own API */}
-                <img
-                  src={`/api/organizations/${organizationId}/files/${p.id}`}
-                  alt={p.caption ?? "Photo"}
-                  className="h-20 w-20 rounded-lg border border-border object-cover"
-                />
+                {p.contentType === "application/pdf" ? (
+                  <span className="flex h-20 w-20 items-center justify-center rounded-lg border border-border text-xs font-medium text-foreground">
+                    PDF
+                  </span>
+                ) : (
+                  /* eslint-disable-next-line @next/next/no-img-element -- signed, short-lived URL from our own API */
+                  <img
+                    src={`/api/organizations/${organizationId}/files/${p.id}`}
+                    alt={p.caption ?? "Photo"}
+                    className="h-20 w-20 rounded-lg border border-border object-cover"
+                  />
+                )}
               </a>
               {canRemove && (
                 <button
@@ -172,9 +186,9 @@ export function PhotoAttachments({
           <input
             ref={inputRef}
             type="file"
-            accept="image/*"
+            accept={kind === "STATIONERY_LIST" ? "image/*,application/pdf" : "image/*"}
             multiple
-            capture="environment"
+            {...(kind === "STATIONERY_LIST" ? {} : { capture: "environment" as const })}
             className="hidden"
             onChange={(e) => upload(e.target.files)}
           />

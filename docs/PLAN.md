@@ -279,6 +279,23 @@ urgent items.
 
 No schema change.
 
+## Stationery — signed off by Dylan 2 Dec 2026
+
+Dylan: "a stationery section... not just for admins but also for
+teachers". Each year parents either pay the stationery fee (R850 for
+2027) or bring the items on the class list; parents don't bring
+everything at once and later dispute what they brought.
+
+Decisions (Dylan, 2 Dec 2026): choosing the fee adds a one-time
+"Stationery <year>" charge to the child's account (payments, receipts,
+reminders as usual); teachers see Paid / Not paid only, never amounts;
+items are recorded per drop-off (tick items, quantity, brand, one or
+more photos, dated, who recorded it); a "still missing" list per class
+plus an email to the parent listing the exact items, sent only after an
+admin confirms. Teachers: own class, record choices and drop-offs, edit
+the list's items; office sets the fee, emails parents, deletes a
+drop-off made by mistake (admin). Needs a migration (shown first).
+
 ## Parked (do not build without explicit sign-off)
 
 Upload-and-edit any PDF (Adobe-style), AI reading of handwritten forms,

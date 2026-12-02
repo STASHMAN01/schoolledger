@@ -43,6 +43,9 @@ export async function purgeExpiredOrganizations(now = new Date()) {
         await tx.financialPlanEntry.deleteMany({ where });
         await tx.eventCategory.deleteMany({ where: { event: where } });
         await tx.event.deleteMany({ where });
+        // Stationery lists point at classes (their items, choices and
+        // drop-offs go with them), so they must go before the classes.
+        await tx.stationeryList.deleteMany({ where });
         await tx.child.deleteMany({ where });
         await tx.category.deleteMany({ where });
         await tx.organization.delete({ where: { id: org.id } });

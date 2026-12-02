@@ -66,6 +66,15 @@ const ALLOWED: [string, RegExp][] = [
   ["PUT", new RegExp(`^/uploads/${ID}$`)],
   ["DELETE", new RegExp(`^/uploads/${ID}$`)],
   ["GET", new RegExp(`^/files/${ID}$`)],
+  // Stationery (Dylan, 2 Dec 2026): own class only, forced in the routes
+  // (src/lib/stationeryAccess.ts). Teachers record choices and drop-offs
+  // and edit the list's items; they never see the fee amount, can't delete
+  // a drop-off and don't email parents.
+  ["GET", /^\/stationery$/],
+  ["PUT", /^\/stationery$/],
+  ["GET", new RegExp(`^/stationery/children/${ID}$`)],
+  ["PUT", new RegExp(`^/stationery/children/${ID}/choice$`)],
+  ["POST", new RegExp(`^/stationery/children/${ID}/deliveries$`)],
 ];
 
 /** The part of an API path after /api/organizations/<orgId>, or null. */
@@ -98,6 +107,7 @@ export const TEACHER_PAGES = [
   "/dashboard/centre/classwork",
   "/dashboard/centre/tasks",
   "/dashboard/centre/medicine",
+  "/dashboard/centre/stationery",
 ];
 
 export function teacherMayOpen(pathname: string): boolean {

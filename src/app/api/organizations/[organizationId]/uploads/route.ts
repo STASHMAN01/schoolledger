@@ -4,7 +4,7 @@ import { requireMembership } from "@/lib/tenant";
 import { handleApiError } from "@/lib/apiError";
 import { buildKey, signUpload, storageConfigured } from "@/lib/storage";
 import { clearOldStaged, stagedSince } from "@/lib/classworkStaging";
-import { MAX_FILES_PER_ITEM, canAttachTo, canStageClasswork, uploadRequestSchema } from "@/lib/storedFiles";
+import { MAX_FILES_PER_ITEM, canAttachTo, canStageClasswork, canUseStationeryFile, uploadRequestSchema } from "@/lib/storedFiles";
 
 type Params = { params: Promise<{ organizationId: string }> };
 
@@ -26,7 +26,16 @@ export async function POST(req: NextRequest, { params }: Params) {
     // took it until they submit the entry.
     const staged = body.kind === "CLASSWORK" && !body.classworkEntryId;
     const targetId = body.kind === "CLASSWORK" ? body.classworkEntryId : body.childReportId;
-    if (staged) {
+    if (body.kind === "STATIONERY") {
+      const target = { stationeryDeliveryId: body.stationeryDeliveryId ?? null, stationeryListId: body.stationeryListId ?? null };
+      if (!(await canUseStationeryFile(organizationId, target, { role, assignedCategoryId, permissions }))) {
+        return NextResponse.json({ error: "Not allowed." }, { status: 403 });
+      }
+      const already = await db.storedFile.count({ where: { ...target, kind: "STATIONERY", status: { in: ["ACTIVE", "PENDING"] } } });
+      if (already >= MAX_FILES_PER_ITEM) {
+        return NextResponse.json({ error: `That already has ${MAX_FILES_PER_ITEM} photos.` }, { status: 400 });
+      }
+    } else if (staged) {
       // Leftovers from an earlier school day go first, so they can't get in the way.
       const since = await stagedSince(organizationId);
       if (role === "TEACHER") await clearOldStaged(organizationId, userId, since);
@@ -71,6 +80,8 @@ export async function POST(req: NextRequest, { params }: Params) {
         classworkEntryId: body.kind === "CLASSWORK" ? (targetId ?? null) : null,
         childReportId: body.kind === "REPORT" ? (targetId ?? null) : null,
         childId: body.kind === "CLASSWORK" ? (body.childId ?? null) : null,
+        stationeryDeliveryId: body.kind === "STATIONERY" ? (body.stationeryDeliveryId ?? null) : null,
+        stationeryListId: body.kind === "STATIONERY" ? (body.stationeryListId ?? null) : null,
       },
       select: { id: true },
     });

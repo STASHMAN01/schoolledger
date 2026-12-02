@@ -10,7 +10,7 @@ import { isStaged } from "@/lib/classwork";
 /** A PENDING staged upload this young may still be in flight, so it counts toward the cap. */
 const STAGED_IN_FLIGHT_MS = 5 * 60 * 1000;
 
-export const FILE_KINDS = ["CLASSWORK", "REPORT"] as const;
+export const FILE_KINDS = ["CLASSWORK", "REPORT", "STATIONERY"] as const;
 export type FileKind = (typeof FILE_KINDS)[number];
 
 /** How many photos one incident/academic/disciplinary report may carry. */
@@ -27,10 +27,14 @@ export const uploadRequestSchema = z
     // Only meaningful for an INDIVIDUAL-activity classwork entry: which
     // child this photo is of. Ignored for REPORT and for GROUP entries.
     childId: z.string().cuid().optional(),
+    // STATIONERY (Dylan, 2 Dec 2026): a drop-off's photo, or a photo/PDF of
+    // a class's printed stationery list. Exactly one of the two.
+    stationeryDeliveryId: z.string().cuid().optional(),
+    stationeryListId: z.string().cuid().optional(),
   })
   // A CLASSWORK upload with no classworkEntryId is a "staged" photo, taken
   // before the entry exists (Dylan, 15 Oct 2026). Reports still need theirs.
-  .refine((v) => (v.kind === "CLASSWORK" ? true : !!v.childReportId), {
+  .refine((v) => (v.kind === "CLASSWORK" ? true : v.kind === "STATIONERY" ? !!v.stationeryDeliveryId !== !!v.stationeryListId : !!v.childReportId), {
     message: "The file must be attached to something.",
   });
 
@@ -193,13 +197,49 @@ export async function canAttachTo(
   return { ok: true };
 }
 
-/** Viewing follows the same rule as attaching, minus the write permission. */
-export async function canView(
+/** The class a stationery file belongs to (via its drop-off's child, or its list). */
+async function stationeryClass(organizationId: string, file: { stationeryDeliveryId?: string | null; stationeryListId?: string | null }) {
+  if (file.stationeryDeliveryId) {
+    const d = await db.stationeryDelivery.findFirst({
+      where: { id: file.stationeryDeliveryId, organizationId },
+      select: { list: { select: { categoryId: true } }, child: { select: { categoryId: true } } },
+    });
+    return d ? [d.list.categoryId, d.child.categoryId] : null;
+  }
+  if (file.stationeryListId) {
+    const l = await db.stationeryList.findFirst({ where: { id: file.stationeryListId, organizationId }, select: { categoryId: true } });
+    return l ? [l.categoryId] : null;
+  }
+  return null;
+}
+
+/** Stationery photos: Centre access; a teacher only for their own class (the list's or the child's current one). */
+export async function canUseStationeryFile(
   organizationId: string,
-  file: { kind: string; classworkEntryId: string | null; childReportId: string | null; uploadedByUserId?: string },
+  file: { stationeryDeliveryId?: string | null; stationeryListId?: string | null },
   access: Access
 ): Promise<boolean> {
   if (!access.permissions.includes("VIEW_CENTRE")) return false;
+  const classes = await stationeryClass(organizationId, file);
+  if (!classes) return false;
+  return access.role !== "TEACHER" || classes.includes(access.assignedCategoryId ?? "");
+}
+
+/** Viewing follows the same rule as attaching, minus the write permission. */
+export async function canView(
+  organizationId: string,
+  file: {
+    kind: string;
+    classworkEntryId: string | null;
+    childReportId: string | null;
+    uploadedByUserId?: string;
+    stationeryDeliveryId?: string | null;
+    stationeryListId?: string | null;
+  },
+  access: Access
+): Promise<boolean> {
+  if (!access.permissions.includes("VIEW_CENTRE")) return false;
+  if (file.kind === "STATIONERY") return canUseStationeryFile(organizationId, file, access);
   // A staged photo hangs off nothing yet: only the teacher who took it sees it.
   if (isStaged(file)) {
     return access.role === "TEACHER" && !!access.userId && file.uploadedByUserId === access.userId;

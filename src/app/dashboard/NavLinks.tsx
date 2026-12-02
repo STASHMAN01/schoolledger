@@ -44,6 +44,7 @@ const CENTRE_LINKS: NavLink[] = [
   { href: "/dashboard/centre/reports", label: "Reports" },
   // Medicine brought in by parents, with their signed permission.
   { href: "/dashboard/centre/medicine", label: "Medicine" },
+  { href: "/dashboard/centre/stationery", label: "Stationery" },
   { href: "/dashboard/centre/files", label: "Files" },
   { href: "/dashboard/centre/classes", label: "Classes" },
   // "Routine" is the word the teachers use (Dylan, 4 Oct 2026); the URL

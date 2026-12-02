@@ -172,3 +172,19 @@ describe("serializeChildForTeacher", () => {
     expect(out.emergencyContactPhone).toBe("+27830000000");
   });
 });
+
+describe("teacherMayCall: stationery (2 Dec 2026)", () => {
+  const api = (p: string) => `/api/organizations/org1${p}`;
+  it("lets a teacher view the list, record choices and drop-offs", () => {
+    expect(teacherMayCall("GET", api("/stationery"))).toBe(true);
+    expect(teacherMayCall("PUT", api("/stationery"))).toBe(true);
+    expect(teacherMayCall("GET", api("/stationery/children/c1"))).toBe(true);
+    expect(teacherMayCall("PUT", api("/stationery/children/c1/choice"))).toBe(true);
+    expect(teacherMayCall("POST", api("/stationery/children/c1/deliveries"))).toBe(true);
+  });
+  it("keeps emailing parents and deleting drop-offs for the office", () => {
+    expect(teacherMayCall("POST", api("/stationery/remind"))).toBe(false);
+    expect(teacherMayCall("GET", api("/stationery/remind"))).toBe(false);
+    expect(teacherMayCall("DELETE", api("/stationery/deliveries/d1"))).toBe(false);
+  });
+});

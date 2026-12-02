@@ -32,6 +32,20 @@ export function describeAuditAction(row: AuditRow): string {
   switch (row.action) {
     case "connector.connected":
       return `connected ${m.app ?? "an app"} (Claude connector)`;
+    case "stationery.listSaved":
+      return `saved a ${m.year ?? ""} stationery list`.replace("  ", " ");
+    case "stationery.choseFee":
+      return `recorded that ${m.name ?? "a child"} pays the stationery fee`;
+    case "stationery.choseItems":
+      return `recorded that ${m.name ?? "a child"} brings stationery items`;
+    case "stationery.dropOff":
+      return `recorded stationery brought in for ${m.name ?? "a child"}`;
+    case "stationery.dropOffDeleted":
+      return `deleted a stationery drop-off for ${m.name ?? "a child"}`;
+    case "stationery.remindersSent":
+      return `emailed parents about missing stationery (${m.class ?? "a class"})`;
+    case "newYear.run":
+      return `started ${m.year ?? "the new year"}`;
     case "connector.disconnected":
       return "disconnected a Claude connection";
     case "connector.switchedOn":

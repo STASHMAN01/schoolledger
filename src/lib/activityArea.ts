@@ -15,6 +15,8 @@ export const CENTRE_ENTITY_TYPES = [
   // Online submissions / parent form links (were in neither feed before).
   "ParentSubmission",
   "ParentFormLink",
+  // Stationery lists and reminder emails (choices/drop-offs log as "Child").
+  "StationeryList",
 ] as const;
 
 // POPIA (24 Sept 2026): who LOOKED at children's records, as opposed to

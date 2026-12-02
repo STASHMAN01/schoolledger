@@ -263,6 +263,9 @@ model Organization {
   connectorGrants      ConnectorGrant[]
   connectorAuthCodes   ConnectorAuthCode[]
   childPaymentReferences ChildPaymentReference[]
+  stationeryLists      StationeryList[]
+  stationeryChoices    StationeryChoice[]
+  stationeryDeliveries StationeryDelivery[]
 
   @@map("organizations")
 }
@@ -323,6 +326,9 @@ model User {
   connectorGrants         ConnectorGrant[]
   connectorAuthCodes      ConnectorAuthCode[]
   childPaymentReferencesAdded ChildPaymentReference[]
+  stationeryListsCreated      StationeryList[]
+  stationeryChoicesDecided    StationeryChoice[]
+  stationeryDeliveriesRecorded StationeryDelivery[]
 
   @@map("users")
 }
@@ -433,6 +439,7 @@ model Category {
   teacherTasks   TeacherTask[]
   classworkEntries ClassworkEntry[]
   medicineRecords MedicineRecord[]
+  stationeryLists StationeryList[]
 
   @@index([organizationId])
   @@index([parentId])
@@ -520,6 +527,8 @@ model Child {
   // existing children are untouched; filled in when first needed.
   paymentReference String?
   rememberedPaymentReferences ChildPaymentReference[]
+  stationeryChoices    StationeryChoice[]
+  stationeryDeliveries StationeryDelivery[]
 
   @@unique([organizationId, paymentReference])
   @@index([organizationId])
@@ -1032,6 +1041,7 @@ model FinancialPlanEntry {
   child        Child             @relation(fields: [childId], references: [id], onDelete: Restrict)
   paymentType  PaymentType       @relation(fields: [paymentTypeId], references: [id])
   allocations  PaymentAllocation[]
+  stationeryChoice StationeryChoice?
 
   @@index([organizationId])
   @@index([organizationId, status])
@@ -1587,6 +1597,10 @@ model StoredFile {
   status           String   @default("PENDING")
   classworkEntryId String?
   childReportId    String?
+  // Stationery (Dylan, 2 Dec 2026): a photo of a drop-off, or of a
+  // class's printed stationery list. kind = "STATIONERY".
+  stationeryDeliveryId String?
+  stationeryListId     String?
   // Set only for a CLASSWORK photo on an INDIVIDUAL-activity entry: which
   // child this specific photo is of (Dylan, 8 Oct 2026). Null for every
   // GROUP-activity photo and every REPORT photo.
@@ -1597,6 +1611,8 @@ model StoredFile {
   organization   Organization    @relation(fields: [organizationId], references: [id], onDelete: Cascade)
   classworkEntry ClassworkEntry? @relation(fields: [classworkEntryId], references: [id], onDelete: Cascade)
   childReport    ChildReport?    @relation(fields: [childReportId], references: [id], onDelete: Cascade)
+  stationeryDelivery StationeryDelivery? @relation(fields: [stationeryDeliveryId], references: [id], onDelete: SetNull)
+  stationeryList     StationeryList?     @relation(fields: [stationeryListId], references: [id], onDelete: SetNull)
   child          Child?          @relation(fields: [childId], references: [id], onDelete: SetNull)
   uploadedBy     User            @relation(fields: [uploadedByUserId], references: [id])
 
@@ -1604,6 +1620,8 @@ model StoredFile {
   @@index([classworkEntryId])
   @@index([childReportId])
   @@index([childId])
+  @@index([stationeryDeliveryId])
+  @@index([stationeryListId])
   @@map("stored_files")
 }
 
@@ -1698,4 +1716,125 @@ model ChildPaymentReference {
   @@unique([childId, reference])
   @@index([organizationId, reference])
   @@map("child_payment_references")
+}
+
+// ---------------------------------------------------------------------------
+// Stationery (Dylan, 2 Dec 2026; docs/PLAN.md "Stationery"). Each year
+// parents either pay the stationery fee or bring the items on the class's
+// list. Teachers (own class) and admins record which, and every drop-off
+// of items with photos, so there's a dated record if a parent later
+// disputes what was brought.
+// ---------------------------------------------------------------------------
+
+enum StationeryOption {
+  FEE // pays the stationery fee: a one-time charge on the child's account
+  ITEMS // brings the items on the list
+}
+
+// One class's list for one year.
+model StationeryList {
+  id              String   @id @default(cuid())
+  organizationId  String
+  categoryId      String
+  year            Int
+  // The fee for parents who choose to pay instead (e.g. R850 = 85000).
+  feeCents        Int?
+  notes           String?  @db.Text
+  createdByUserId String
+  createdAt       DateTime @default(now())
+  updatedAt       DateTime @updatedAt
+
+  organization Organization         @relation(fields: [organizationId], references: [id], onDelete: Cascade)
+  category     Category             @relation(fields: [categoryId], references: [id])
+  createdBy    User                 @relation(fields: [createdByUserId], references: [id])
+  items        StationeryItem[]
+  choices      StationeryChoice[]
+  deliveries   StationeryDelivery[]
+  files        StoredFile[]
+
+  @@unique([categoryId, year])
+  @@index([organizationId, year])
+  @@map("stationery_lists")
+}
+
+model StationeryItem {
+  id        String    @id @default(cuid())
+  listId    String
+  name      String
+  quantity  Int       @default(1)
+  // Brand, size or colour asked for, e.g. "Staedtler HB, 12 pack".
+  notes     String?
+  sortOrder Int       @default(0)
+  // Taken off the list. Kept (not deleted) so earlier drop-offs of it
+  // still show what was brought.
+  removedAt DateTime?
+
+  list  StationeryList           @relation(fields: [listId], references: [id], onDelete: Cascade)
+  lines StationeryDeliveryLine[]
+
+  @@index([listId])
+  @@map("stationery_items")
+}
+
+// A child's choice for the year: pay the fee, or bring the items.
+model StationeryChoice {
+  id              String           @id @default(cuid())
+  organizationId  String
+  childId         String
+  listId          String
+  year            Int
+  option          StationeryOption
+  // The "Stationery <year>" charge when option = FEE.
+  planEntryId     String?          @unique
+  decidedByUserId String
+  decidedAt       DateTime         @default(now())
+
+  organization Organization        @relation(fields: [organizationId], references: [id], onDelete: Cascade)
+  child        Child               @relation(fields: [childId], references: [id], onDelete: Cascade)
+  list         StationeryList      @relation(fields: [listId], references: [id], onDelete: Cascade)
+  planEntry    FinancialPlanEntry? @relation(fields: [planEntryId], references: [id], onDelete: SetNull)
+  decidedBy    User                @relation(fields: [decidedByUserId], references: [id])
+
+  @@unique([childId, year])
+  @@index([listId])
+  @@map("stationery_choices")
+}
+
+// One drop-off: the items a parent brought in on one day, with photos.
+model StationeryDelivery {
+  id               String   @id @default(cuid())
+  organizationId   String
+  childId          String
+  listId           String
+  date             DateTime // date-only, midnight UTC like other dates
+  note             String?  @db.Text
+  recordedByUserId String
+  createdAt        DateTime @default(now())
+
+  organization Organization             @relation(fields: [organizationId], references: [id], onDelete: Cascade)
+  child        Child                    @relation(fields: [childId], references: [id], onDelete: Cascade)
+  list         StationeryList           @relation(fields: [listId], references: [id], onDelete: Cascade)
+  recordedBy   User                     @relation(fields: [recordedByUserId], references: [id])
+  lines        StationeryDeliveryLine[]
+  photos       StoredFile[]
+
+  @@index([listId])
+  @@index([childId])
+  @@map("stationery_deliveries")
+}
+
+model StationeryDeliveryLine {
+  id         String  @id @default(cuid())
+  deliveryId String
+  itemId     String
+  quantity   Int
+  // Brand/colour actually brought, if worth noting.
+  note       String?
+
+  delivery StationeryDelivery @relation(fields: [deliveryId], references: [id], onDelete: Cascade)
+  item     StationeryItem     @relation(fields: [itemId], references: [id], onDelete: Cascade)
+
+  @@index([deliveryId])
+  @@index([itemId])
+  @@map("stationery_delivery_lines")
 }

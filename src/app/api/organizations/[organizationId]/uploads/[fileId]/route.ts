@@ -19,7 +19,7 @@ export async function PUT(_req: Request, { params }: Params) {
 
     const file = await db.storedFile.findFirst({
       where: { id: fileId, organizationId },
-      select: { id: true, key: true, kind: true, classworkEntryId: true, childReportId: true, uploadedByUserId: true },
+      select: { id: true, key: true, kind: true, classworkEntryId: true, childReportId: true, uploadedByUserId: true, stationeryDeliveryId: true, stationeryListId: true },
     });
     if (!file) return NextResponse.json({ error: "Not found." }, { status: 404 });
     if (!(await canView(organizationId, file, { role, assignedCategoryId, permissions, userId }))) {
@@ -55,7 +55,7 @@ export async function DELETE(_req: Request, { params }: Params) {
 
     const file = await db.storedFile.findFirst({
       where: { id: fileId, organizationId },
-      select: { id: true, key: true, kind: true, classworkEntryId: true, childReportId: true, uploadedByUserId: true },
+      select: { id: true, key: true, kind: true, classworkEntryId: true, childReportId: true, uploadedByUserId: true, stationeryDeliveryId: true, stationeryListId: true },
     });
     const ownStaged = !!file && isStaged(file) && role === "TEACHER" && file.uploadedByUserId === userId;
     if (role !== "ADMIN" && !ownStaged) {

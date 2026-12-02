@@ -17,7 +17,7 @@ export async function GET(req: NextRequest, { params }: Params) {
 
     const file = await db.storedFile.findFirst({
       where: { id: fileId, organizationId, status: "ACTIVE" },
-      select: { key: true, kind: true, contentType: true, classworkEntryId: true, childReportId: true, uploadedByUserId: true },
+      select: { key: true, kind: true, contentType: true, classworkEntryId: true, childReportId: true, uploadedByUserId: true, stationeryDeliveryId: true, stationeryListId: true },
     });
     if (!file) return NextResponse.json({ error: "Not found." }, { status: 404 });
     if (!(await canView(organizationId, file, { role, assignedCategoryId, permissions, userId }))) {

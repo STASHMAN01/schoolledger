@@ -97,6 +97,11 @@ import * as tasks from "@/app/api/organizations/[organizationId]/tasks/route";
 import * as todos from "@/app/api/organizations/[organizationId]/todos/route";
 import * as trashRestore from "@/app/api/organizations/[organizationId]/trash/restore/route";
 import * as trash from "@/app/api/organizations/[organizationId]/trash/route";
+import * as stationery from "@/app/api/organizations/[organizationId]/stationery/route";
+import * as stationeryChild from "@/app/api/organizations/[organizationId]/stationery/children/[childId]/route";
+import * as stationeryChoice from "@/app/api/organizations/[organizationId]/stationery/children/[childId]/choice/route";
+import * as stationeryDrop from "@/app/api/organizations/[organizationId]/stationery/children/[childId]/deliveries/route";
+import * as stationeryRemind from "@/app/api/organizations/[organizationId]/stationery/remind/route";
 import * as whatsapp from "@/app/api/organizations/[organizationId]/whatsapp-checks/route";
 
 export type ActionKind =
@@ -107,7 +112,7 @@ export type ActionKind =
 
 export type Action = {
   id: string;
-  area: "Accounting" | "Children & admissions" | "Classes" | "Centre" | "Settings & team" | "Trash & deleting";
+  area: "Accounting" | "Children & admissions" | "Classes" | "Centre" | "Stationery" | "Settings & team" | "Trash & deleting";
   title: string;
   kind: ActionKind;
   method: "GET" | "POST" | "PUT" | "PATCH" | "DELETE";
@@ -223,6 +228,15 @@ export const ACTIONS: Action[] = [
   { id: "list_files", area: "Centre", title: "Files (statements, forms, documents, photos) by folder", kind: "read", method: "GET", route: "/files", handler: h(files.GET) },
   { id: "get_holiday_mode", area: "Centre", title: "Holiday mode (tablet alarms and daily alerts off)", kind: "read", method: "GET", route: "/holiday-mode", handler: h(holiday.GET) },
   { id: "set_holiday_mode", area: "Centre", title: "Switch holiday mode on/off", kind: "write", method: "PUT", route: "/holiday-mode", handler: h(holiday.PUT), notes: "Body {on: boolean, until?: YYYY-MM-DD reopening date or null}" },
+
+  // ----------------------------------------------------------------- Stationery
+  { id: "stationery_class", area: "Stationery", title: "A class's stationery list for a year, and each child: fee or items, fee paid?, items complete, drop-offs", kind: "read", method: "GET", route: "/stationery", handler: h(stationery.GET), query: { categoryId: "class id", year: "e.g. 2027" } },
+  { id: "save_stationery_list", area: "Stationery", title: "Create or replace a class's stationery list (items, quantities, brands) and the fee", kind: "write", method: "PUT", route: "/stationery", handler: h(stationery.PUT), notes: "Body {categoryId, year, feeCents? (R850 = 85000), notes?, items: [{id? (keep to update an existing item), name, quantity, notes? (brand/size)}]}. Replaces the list: send every item (stationery_class first); items left out are taken off (earlier drop-offs keep them)." },
+  { id: "stationery_child", area: "Stationery", title: "One child's stationery: choice, fee status, each item brought/needed, every drop-off with photos", kind: "read", method: "GET", route: "/stationery/children/{childId}", handler: h(stationeryChild.GET), query: { year: "e.g. 2027" } },
+  { id: "set_stationery_choice", area: "Stationery", title: "Record whether a child's parents pay the stationery fee (adds the charge to their account) or bring the items", kind: "write", method: "PUT", route: "/stationery/children/{childId}/choice", handler: h(stationeryChoice.PUT), notes: 'Body {year, option: "FEE" | "ITEMS"}. Switching from FEE to ITEMS cancels the charge if nothing was paid towards it.' },
+  { id: "record_stationery_dropoff", area: "Stationery", title: "Record items a parent brought in (photos are added on the page or via an upload link)", kind: "write", method: "POST", route: "/stationery/children/{childId}/deliveries", handler: h(stationeryDrop.POST), notes: "Body {year, date? YYYY-MM-DD (default today), note?, lines: [{itemId (from stationery_child), quantity, note? (brand)}]}" },
+  { id: "stationery_missing", area: "Stationery", title: "Children still missing stationery items in a class", kind: "read", method: "GET", route: "/stationery/remind", handler: h(stationeryRemind.GET), query: { categoryId: "class id", year: "e.g. 2027" } },
+  { id: "email_stationery_missing", area: "Stationery", title: "EMAIL parents the exact stationery items still missing", kind: "email", method: "POST", route: "/stationery/remind", handler: h(stationeryRemind.POST), notes: "Body {categoryId, year, childIds?} — show the user stationery_missing first." },
 
   // ------------------------------------------------------------ Settings & team
   { id: "get_school_profile", area: "Settings & team", title: "School details (name, address, contact, bank details)", kind: "read", method: "GET", route: "/profile", handler: h(profile.GET) },

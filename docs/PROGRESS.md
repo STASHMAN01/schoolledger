@@ -1467,3 +1467,180 @@ Dylan asked for a review of the whole app ("what's missing, what could be easier
   2. A child added with a start date in an earlier year gets fees for THAT year, not the current one (`generateAnnualPlanForChild(..., enrollmentDate year)` on create/import/approve). Worth checking live data for children added in 2026 with older start dates: their charges may sit in 2024/2025 and will now show as "brought forward".
 - Other review findings, not built (Dylan to choose): receipts for parents (PDF/email), collected-vs-expected and monthly income on the dashboard, bank CSV import, family balance/sibling discount, waiting list, authorised collectors list, class announcements, birthdays, working preview deployments (separate test DB), error alerts (Sentry), shared login rate limiting (Upstash), route-level tests; plus confirm Render Postgres is paid with backups and drop `--accept-data-loss` from the Vercel build command.
 
+## Stationery (2 Dec 2026) — NOT MERGED, schema awaiting Dylan's OK
+
+Plan: docs/PLAN.md "Stationery". Centre > Stationery (`/dashboard/centre/stationery`), for teachers (own class) and the office.
+
+- **The list** per class per year: paste it ("2 x Glue stick (Pritt 43g)", one per line; `parseStationeryText`, tested) or add items one by one (name, how many, brand/size/colour); the fee instead of items (office only, VIEW_MONEY); a photo/PDF of the printed list. Saving replaces the list; removed items are kept as removed so earlier drop-offs still show them; the editor reloads saved ids after every save (caught in testing: a second save re-created items and would have reset each child's progress).
+- **Children** tab: per child "Not chosen yet" / fee status / "Items: x/y complete" / drop-offs. Open a child: Paying the fee (adds a "Stationery <year>" one-time charge, payment type "Stationery", credit applied) or Bringing the items (cancels an unpaid fee charge; refused once anything was paid). Items brought/needed per item. "Record items brought in": tick items, quantity (defaults to what's missing), brand, date (not future), note → saved, then add photos of that batch (same upload path as classwork photos; kind STATIONERY). Every drop-off listed with date, who recorded it, items and photos; admins can delete one recorded by mistake.
+- **Still missing** tab (office: MANAGE_CHILDREN): children who chose items and are missing some, each with the exact items; tick parents and "Email N parents what's missing" → confirm → email from the school listing the items and that they can reply if they think the record is wrong.
+- Teachers: own class forced server-side (`src/lib/stationeryAccess.ts`), fee status without amounts, no fee field, no email, no delete; teacher allowlist + TEACHER_PAGES updated (tests). Photos: `canUseStationeryFile` (teacher: list's or child's class).
+- Activity log: list saved, chose fee/items, drop-off, drop-off deleted, reminders sent (Centre feed). Claude: 7 stationery actions in the catalogue (list_actions → "Stationery").
+- School purge deletes stationery lists before classes (`src/lib/orgDeletion.ts`).
+- Checked locally (made-up data, browser): admin creates the Ducks 2027 list by pasting + R850; Alpha "pays the fee" → R850 charge on the account, "Fee not paid yet"; Bravo brings items → drop-off of 2 glue sticks (Pritt) → 1/3 complete; saving the list twice more keeps progress; still-missing lists Bravo's crayons + flip file; teacher sees own class only, no amounts/fee field/missing tab, server refuses fee change and the email route (403); fee→items cancels an unpaid charge and is refused once part-paid. Not testable locally: photo upload (no storage) and sending email (no mail service). 385 tests, lint/tsc clean.
+
+Schema change, NOT yet applied (needs Dylan's OK). Additive only: 1 enum, 5 new tables, 2 nullable columns on stored_files.
+
+```sql
+-- CreateEnum
+CREATE TYPE "StationeryOption" AS ENUM ('FEE', 'ITEMS');
+
+-- AlterTable
+ALTER TABLE "stored_files" ADD COLUMN     "stationeryDeliveryId" TEXT,
+ADD COLUMN     "stationeryListId" TEXT;
+
+-- CreateTable
+CREATE TABLE "stationery_lists" (
+    "id" TEXT NOT NULL,
+    "organizationId" TEXT NOT NULL,
+    "categoryId" TEXT NOT NULL,
+    "year" INTEGER NOT NULL,
+    "feeCents" INTEGER,
+    "notes" TEXT,
+    "createdByUserId" TEXT NOT NULL,
+    "createdAt" TIMESTAMP(3) NOT NULL DEFAULT CURRENT_TIMESTAMP,
+    "updatedAt" TIMESTAMP(3) NOT NULL,
+
+    CONSTRAINT "stationery_lists_pkey" PRIMARY KEY ("id")
+);
+
+-- CreateTable
+CREATE TABLE "stationery_items" (
+    "id" TEXT NOT NULL,
+    "listId" TEXT NOT NULL,
+    "name" TEXT NOT NULL,
+    "quantity" INTEGER NOT NULL DEFAULT 1,
+    "notes" TEXT,
+    "sortOrder" INTEGER NOT NULL DEFAULT 0,
+    "removedAt" TIMESTAMP(3),
+
+    CONSTRAINT "stationery_items_pkey" PRIMARY KEY ("id")
+);
+
+-- CreateTable
+CREATE TABLE "stationery_choices" (
+    "id" TEXT NOT NULL,
+    "organizationId" TEXT NOT NULL,
+    "childId" TEXT NOT NULL,
+    "listId" TEXT NOT NULL,
+    "year" INTEGER NOT NULL,
+    "option" "StationeryOption" NOT NULL,
+    "planEntryId" TEXT,
+    "decidedByUserId" TEXT NOT NULL,
+    "decidedAt" TIMESTAMP(3) NOT NULL DEFAULT CURRENT_TIMESTAMP,
+
+    CONSTRAINT "stationery_choices_pkey" PRIMARY KEY ("id")
+);
+
+-- CreateTable
+CREATE TABLE "stationery_deliveries" (
+    "id" TEXT NOT NULL,
+    "organizationId" TEXT NOT NULL,
+    "childId" TEXT NOT NULL,
+    "listId" TEXT NOT NULL,
+    "date" TIMESTAMP(3) NOT NULL,
+    "note" TEXT,
+    "recordedByUserId" TEXT NOT NULL,
+    "createdAt" TIMESTAMP(3) NOT NULL DEFAULT CURRENT_TIMESTAMP,
+
+    CONSTRAINT "stationery_deliveries_pkey" PRIMARY KEY ("id")
+);
+
+-- CreateTable
+CREATE TABLE "stationery_delivery_lines" (
+    "id" TEXT NOT NULL,
+    "deliveryId" TEXT NOT NULL,
+    "itemId" TEXT NOT NULL,
+    "quantity" INTEGER NOT NULL,
+    "note" TEXT,
+
+    CONSTRAINT "stationery_delivery_lines_pkey" PRIMARY KEY ("id")
+);
+
+-- CreateIndex
+CREATE INDEX "stationery_lists_organizationId_year_idx" ON "stationery_lists"("organizationId", "year");
+
+-- CreateIndex
+CREATE UNIQUE INDEX "stationery_lists_categoryId_year_key" ON "stationery_lists"("categoryId", "year");
+
+-- CreateIndex
+CREATE INDEX "stationery_items_listId_idx" ON "stationery_items"("listId");
+
+-- CreateIndex
+CREATE UNIQUE INDEX "stationery_choices_planEntryId_key" ON "stationery_choices"("planEntryId");
+
+-- CreateIndex
+CREATE INDEX "stationery_choices_listId_idx" ON "stationery_choices"("listId");
+
+-- CreateIndex
+CREATE UNIQUE INDEX "stationery_choices_childId_year_key" ON "stationery_choices"("childId", "year");
+
+-- CreateIndex
+CREATE INDEX "stationery_deliveries_listId_idx" ON "stationery_deliveries"("listId");
+
+-- CreateIndex
+CREATE INDEX "stationery_deliveries_childId_idx" ON "stationery_deliveries"("childId");
+
+-- CreateIndex
+CREATE INDEX "stationery_delivery_lines_deliveryId_idx" ON "stationery_delivery_lines"("deliveryId");
+
+-- CreateIndex
+CREATE INDEX "stationery_delivery_lines_itemId_idx" ON "stationery_delivery_lines"("itemId");
+
+-- CreateIndex
+CREATE INDEX "stored_files_stationeryDeliveryId_idx" ON "stored_files"("stationeryDeliveryId");
+
+-- CreateIndex
+CREATE INDEX "stored_files_stationeryListId_idx" ON "stored_files"("stationeryListId");
+
+-- AddForeignKey
+ALTER TABLE "stored_files" ADD CONSTRAINT "stored_files_stationeryDeliveryId_fkey" FOREIGN KEY ("stationeryDeliveryId") REFERENCES "stationery_deliveries"("id") ON DELETE SET NULL ON UPDATE CASCADE;
+
+-- AddForeignKey
+ALTER TABLE "stored_files" ADD CONSTRAINT "stored_files_stationeryListId_fkey" FOREIGN KEY ("stationeryListId") REFERENCES "stationery_lists"("id") ON DELETE SET NULL ON UPDATE CASCADE;
+
+-- AddForeignKey
+ALTER TABLE "stationery_lists" ADD CONSTRAINT "stationery_lists_organizationId_fkey" FOREIGN KEY ("organizationId") REFERENCES "organizations"("id") ON DELETE CASCADE ON UPDATE CASCADE;
+
+-- AddForeignKey
+ALTER TABLE "stationery_lists" ADD CONSTRAINT "stationery_lists_categoryId_fkey" FOREIGN KEY ("categoryId") REFERENCES "categories"("id") ON DELETE RESTRICT ON UPDATE CASCADE;
+
+-- AddForeignKey
+ALTER TABLE "stationery_lists" ADD CONSTRAINT "stationery_lists_createdByUserId_fkey" FOREIGN KEY ("createdByUserId") REFERENCES "users"("id") ON DELETE RESTRICT ON UPDATE CASCADE;
+
+-- AddForeignKey
+ALTER TABLE "stationery_items" ADD CONSTRAINT "stationery_items_listId_fkey" FOREIGN KEY ("listId") REFERENCES "stationery_lists"("id") ON DELETE CASCADE ON UPDATE CASCADE;
+
+-- AddForeignKey
+ALTER TABLE "stationery_choices" ADD CONSTRAINT "stationery_choices_organizationId_fkey" FOREIGN KEY ("organizationId") REFERENCES "organizations"("id") ON DELETE CASCADE ON UPDATE CASCADE;
+
+-- AddForeignKey
+ALTER TABLE "stationery_choices" ADD CONSTRAINT "stationery_choices_childId_fkey" FOREIGN KEY ("childId") REFERENCES "children"("id") ON DELETE CASCADE ON UPDATE CASCADE;
+
+-- AddForeignKey
+ALTER TABLE "stationery_choices" ADD CONSTRAINT "stationery_choices_listId_fkey" FOREIGN KEY ("listId") REFERENCES "stationery_lists"("id") ON DELETE CASCADE ON UPDATE CASCADE;
+
+-- AddForeignKey
+ALTER TABLE "stationery_choices" ADD CONSTRAINT "stationery_choices_planEntryId_fkey" FOREIGN KEY ("planEntryId") REFERENCES "financial_plan_entries"("id") ON DELETE SET NULL ON UPDATE CASCADE;
+
+-- AddForeignKey
+ALTER TABLE "stationery_choices" ADD CONSTRAINT "stationery_choices_decidedByUserId_fkey" FOREIGN KEY ("decidedByUserId") REFERENCES "users"("id") ON DELETE RESTRICT ON UPDATE CASCADE;
+
+-- AddForeignKey
+ALTER TABLE "stationery_deliveries" ADD CONSTRAINT "stationery_deliveries_organizationId_fkey" FOREIGN KEY ("organizationId") REFERENCES "organizations"("id") ON DELETE CASCADE ON UPDATE CASCADE;
+
+-- AddForeignKey
+ALTER TABLE "stationery_deliveries" ADD CONSTRAINT "stationery_deliveries_childId_fkey" FOREIGN KEY ("childId") REFERENCES "children"("id") ON DELETE CASCADE ON UPDATE CASCADE;
+
+-- AddForeignKey
+ALTER TABLE "stationery_deliveries" ADD CONSTRAINT "stationery_deliveries_listId_fkey" FOREIGN KEY ("listId") REFERENCES "stationery_lists"("id") ON DELETE CASCADE ON UPDATE CASCADE;
+
+-- AddForeignKey
+ALTER TABLE "stationery_deliveries" ADD CONSTRAINT "stationery_deliveries_recordedByUserId_fkey" FOREIGN KEY ("recordedByUserId") REFERENCES "users"("id") ON DELETE RESTRICT ON UPDATE CASCADE;
+
+-- AddForeignKey
+ALTER TABLE "stationery_delivery_lines" ADD CONSTRAINT "stationery_delivery_lines_deliveryId_fkey" FOREIGN KEY ("deliveryId") REFERENCES "stationery_deliveries"("id") ON DELETE CASCADE ON UPDATE CASCADE;
+
+-- AddForeignKey
+ALTER TABLE "stationery_delivery_lines" ADD CONSTRAINT "stationery_delivery_lines_itemId_fkey" FOREIGN KEY ("itemId") REFERENCES "stationery_items"("id") ON DELETE CASCADE ON UPDATE CASCADE;
+```
