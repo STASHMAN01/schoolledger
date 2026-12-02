@@ -14,6 +14,7 @@ import { TodoList } from "../TodoList";
 import { useTour } from "../TourContext";
 import { Tile } from "../DashboardTile";
 import { DrilldownTree } from "./DrilldownTree";
+import { NewYearBanner } from "./NewYearBanner";
 import { formatCents } from "@/lib/formatMoney";
 import type { CategoryNode } from "@/lib/billing/dashboard";
 import { Badge, Card, PageHeader } from "@/components/ui";
@@ -115,6 +116,8 @@ export default function AccountingHomePage() {
         title="Accounting"
         description={`${greeting}${firstName ? `, ${firstName}` : ""}. Fees, payments and reminders for ${organizationName}.`}
       />
+
+      <NewYearBanner />
 
       {/* Read-only schools (subscription ended) still see their dashboard --
           only changes are blocked, server-side (src/lib/tenant.ts). */}

@@ -5,7 +5,7 @@ import { PassThrough } from "stream";
 import { db } from "@/lib/db";
 import { decryptField } from "@/lib/fieldCrypto";
 import { generateStatementPdf } from "@/lib/billing/statementPdf";
-import { statementChildInclude, toStatementChild } from "@/lib/billing/statementData";
+import { broughtForwardFor, statementChildInclude, toStatementChild } from "@/lib/billing/statementData";
 import {
   childFolderName,
   decodeDataUrl,
@@ -256,11 +256,12 @@ export async function buildOrgBackupZip(
       where: { organizationId, planEntries: { some: { year, status: { not: "CANCELLED" } } } },
       include: statementChildInclude(year),
     });
+    const broughtForward = await broughtForwardFor(organizationId, rows.map((r) => r.id), year);
     for (const c of rows) {
       const folder = folderByChild.get(c.id);
       if (!folder) continue;
       try {
-        const pdf = await generateStatementPdf(organization, [toStatementChild(c)], year);
+        const pdf = await generateStatementPdf(organization, [toStatementChild(c, broughtForward)], year);
         entries.push({ name: `${folder}/statements/${year}.pdf`, data: Buffer.from(pdf) });
         statements++;
       } catch {

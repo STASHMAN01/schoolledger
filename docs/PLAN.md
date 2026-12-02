@@ -257,6 +257,28 @@ Decisions (Dylan, 1 Dec 2026):
     guesses. Needs a migration (suggested reference + remembered
     references table), shown to Dylan first.
 
+## Year-end rollover + server region — signed off by Dylan 2 Dec 2026
+
+From the app review (2 Dec 2026), Dylan: "ok proceed" with the two
+urgent items.
+
+1. **New year page** (Accounting > Settings > New year): from 1 January,
+   for the new year: set each class's monthly fee, move each class up
+   (or mark it leaving: exit date 31 Dec), optionally charge an annual
+   re-registration fee to returning children, preview, then create the
+   year's fees for every enrolled child (same generator as enrolment;
+   credit applied; safe to run twice). Runs from 1 January only, because
+   all of a year's months count as outstanding as soon as they exist
+   (same as enrolling a child in January). Banner on the Accounting
+   dashboard while children have no fees for the year.
+2. **Balance brought forward** on statements: unpaid charges from
+   earlier years shown as one line and included in the totals (PDF,
+   reminder attachments, backup, Claude's get_statement).
+3. **Server region**: Vercel functions in Frankfurt (fra1), next to the
+   Render database (was Washington DC).
+
+No schema change.
+
 ## Parked (do not build without explicit sign-off)
 
 Upload-and-edit any PDF (Adobe-style), AI reading of handwritten forms,

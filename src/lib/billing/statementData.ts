@@ -1,4 +1,5 @@
 import type { Prisma } from "@prisma/client";
+import { db } from "@/lib/db";
 import type { generateStatementPdf } from "./statementPdf";
 
 // Shared between the per-child statement route and the full backup export
@@ -32,8 +33,9 @@ export type StatementChildRow = Prisma.ChildGetPayload<{
   include: ReturnType<typeof statementChildInclude>;
 }>;
 
-export function toStatementChild(c: StatementChildRow): StatementChildInput {
+export function toStatementChild(c: StatementChildRow, broughtForward?: Map<string, number>): StatementChildInput {
   return {
+    broughtForwardCents: broughtForward?.get(c.id) ?? 0,
     firstName: c.firstName,
     lastName: c.lastName,
     parentName: c.parentName,
@@ -52,3 +54,24 @@ export function toStatementChild(c: StatementChildRow): StatementChildInput {
     })),
   };
 }
+
+/**
+ * What each child still owes from years before `year` (unpaid and part-paid
+ * charges), for the "Balance brought forward" line on a statement. Same
+ * rule as "who owes" (lib/billing/outstandingReminders.ts), limited to
+ * earlier years.
+ */
+export async function broughtForwardFor(organizationId: string, childIds: string[], year: number): Promise<Map<string, number>> {
+  const out = new Map<string, number>();
+  if (childIds.length === 0) return out;
+  const rows = await db.financialPlanEntry.findMany({
+    where: { organizationId, childId: { in: childIds }, year: { lt: year }, status: { in: ["OUTSTANDING", "PARTIALLY_PAID"] } },
+    select: { childId: true, amountDueCents: true, amountPaidCents: true },
+  });
+  for (const r of rows) {
+    const owed = r.amountDueCents - r.amountPaidCents;
+    if (owed > 0) out.set(r.childId, (out.get(r.childId) ?? 0) + owed);
+  }
+  return out;
+}
+

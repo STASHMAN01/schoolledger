@@ -5,7 +5,7 @@ import { DEFAULT_REMINDER_TEMPLATE } from "@/lib/billing/reminderTemplates";
 import { getOutstandingReminders } from "@/lib/billing/outstandingReminders";
 import { sendSchoolMessages, schoolFromAddress, type SchoolMessage } from "@/lib/schoolMail";
 import { buildStatementFilename, generateStatementPdf } from "@/lib/billing/statementPdf";
-import { statementChildInclude, toStatementChild } from "@/lib/billing/statementData";
+import { broughtForwardFor, statementChildInclude, toStatementChild } from "@/lib/billing/statementData";
 import { ensurePaymentReferences } from "@/lib/billing/paymentReference";
 import { saDateParts } from "@/lib/autoReminders";
 
@@ -112,6 +112,7 @@ export async function sendAllReminders(
       })
     : [];
   const childById = new Map(statementChildren.map((c) => [c.id, c]));
+  const broughtForward = await broughtForwardFor(organizationId, statementChildren.map((c) => c.id), year);
 
   const messages: SchoolMessage[] = [];
   for (const r of targets) {
@@ -128,7 +129,7 @@ export async function sendAllReminders(
     const child = childById.get(r.childId);
     if (child) {
       try {
-        const pdf = await generateStatementPdf(org, [toStatementChild(child)], year);
+        const pdf = await generateStatementPdf(org, [toStatementChild(child, broughtForward)], year);
         attachments = [{ filename: buildStatementFilename(child.firstName, child.lastName), content: pdf }];
         text += "\n\nYour statement is attached.";
         html += "<p>Your statement is attached.</p>";

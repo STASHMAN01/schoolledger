@@ -11,7 +11,7 @@ import { SITE_URL } from "@/lib/site";
 import { maskIdNumber } from "@/lib/idMask";
 import { formatMoneyCents } from "@/lib/money";
 import { schoolClock, schoolDateRange, schoolDateValue } from "@/lib/dailySummary";
-import { statementChildInclude } from "@/lib/billing/statementData";
+import { broughtForwardFor, statementChildInclude } from "@/lib/billing/statementData";
 import { chargeLabel } from "@/lib/billing/statementPdf";
 import { getOutstandingReminders } from "@/lib/billing/outstandingReminders";
 import { ensurePaymentReferences } from "@/lib/billing/paymentReference";
@@ -289,6 +289,7 @@ const getStatement: ConnectorTool = {
     const totalDue = entries.reduce((s, e) => s + e.amountDueCents, 0);
     const totalPaid = entries.reduce((s, e) => s + e.amountPaidCents, 0);
     const credit = c.creditBalance?.amountCents ?? 0;
+    const broughtForward = (await broughtForwardFor(ctx.organizationId, [c.id], year)).get(c.id) ?? 0;
 
     return json({
       child: fullName(c),
@@ -302,9 +303,10 @@ const getStatement: ConnectorTool = {
         paidOn: e.allocations.map((a) => ymd(a.payment.date)),
         status: e.status.replace("_", " "),
       })),
-      totalCharged: money(totalDue),
+      broughtForwardFromEarlierYears: money(broughtForward),
+      totalCharged: money(totalDue + broughtForward),
       totalPaid: money(totalPaid),
-      outstanding: money(totalDue - totalPaid),
+      outstanding: money(totalDue + broughtForward - totalPaid),
       creditBalance: money(credit),
       paymentReference: c.paymentReference,
       pdf: `${SITE_URL}/api/organizations/${ctx.organizationId}/children/${c.id}/statement?year=${year}`,

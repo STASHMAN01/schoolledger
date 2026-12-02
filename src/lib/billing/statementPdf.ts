@@ -14,6 +14,9 @@ type StatementChild = {
   // Suggested EFT reference (src/lib/billing/paymentReference.ts). Older
   // children without one fall back to their full name, as before.
   paymentReference?: string | null;
+  // Unpaid charges from earlier years (docs/PLAN.md "Year-end rollover"),
+  // shown as one opening line and included in the totals.
+  broughtForwardCents?: number;
   category: { name: string };
   creditBalanceCents: number;
   entries: {
@@ -293,6 +296,17 @@ export async function generateStatementPdf(
     const visibleEntries = child.entries.filter(
       (e) => e.amountDueCents > 0 || e.amountPaidCents > 0
     );
+
+    if ((child.broughtForwardCents ?? 0) > 0) {
+      newPageIfNeeded(30);
+      text(`Balance brought forward (before ${year})`, { size: 9, x: COL.charge });
+      text(money(child.broughtForwardCents!, org.currencyCode), { size: 9, x: COL.due });
+      text(money(0, org.currencyCode), { size: 9, x: COL.paid });
+      text("—", { size: 8, x: COL.paidOn });
+      text("OUTSTANDING", { size: 8.5, x: COL.status });
+      y -= 16;
+      childTotalDue += child.broughtForwardCents!;
+    }
 
     for (const entry of visibleEntries) {
       const isNewPage = y < MARGIN + 30;

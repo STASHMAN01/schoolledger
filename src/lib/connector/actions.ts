@@ -82,6 +82,7 @@ import * as paymentTypes from "@/app/api/organizations/[organizationId]/payment-
 import * as profile from "@/app/api/organizations/[organizationId]/profile/route";
 import * as tabletOne from "@/app/api/organizations/[organizationId]/profiles/[membershipId]/route";
 import * as tablets from "@/app/api/organizations/[organizationId]/profiles/route";
+import * as newYear from "@/app/api/organizations/[organizationId]/new-year/route";
 import * as markSent from "@/app/api/organizations/[organizationId]/reminders/[childId]/mark-sent/route";
 import * as remindersAuto from "@/app/api/organizations/[organizationId]/reminders/auto/route";
 import * as reminders from "@/app/api/organizations/[organizationId]/reminders/route";
@@ -136,6 +137,8 @@ export const ACTIONS: Action[] = [
   { id: "create_event", area: "Accounting", title: "Create an event (free, or paid: charges every child in the chosen classes)", kind: "write", method: "POST", route: "/events", handler: h(events.POST), body: eventSchema, notes: `${DATE_NOTE} ${CENTS_NOTE} categoryIds are class ids (list_classes).` },
   { id: "delete_event", area: "Accounting", title: "Delete an event (and its unpaid charges)", kind: "write", method: "DELETE", route: "/events/{eventId}", handler: h(eventOne.DELETE) },
   { id: "remove_child_from_event", area: "Accounting", title: "Take one child off an event (drops their charge)", kind: "write", method: "DELETE", route: "/events/{eventId}/children/{childId}", handler: h(eventChild.DELETE) },
+  { id: "new_year_overview", area: "Accounting", title: "New year: classes, fees, how many children have no fees for this year yet (from 1 Jan 2027)", kind: "read", method: "GET", route: "/new-year", handler: h(newYear.GET) },
+  { id: "start_new_year", area: "Accounting", title: "Start the year: set class fees, move classes up / mark leaving, optional re-registration fee, create the year's fees for every child", kind: "write", method: "POST", route: "/new-year", handler: h(newYear.POST), notes: 'Body {year, classFees: {classId: cents or null}, moves: {fromClassId: toClassId or "LEAVING"} (only classes that change), reRegistrationCents: cents or null}. Only for the current year, from 1 Jan 2027. Show the user the fees, moves and re-registration first.' },
   { id: "list_reminders", area: "Accounting", title: "Reminders list: who owes, contact details, last reminded", kind: "read", method: "GET", route: "/reminders", handler: h(reminders.GET) },
   { id: "send_reminders_preview", area: "Accounting", title: "Before sending reminders: who would get one", kind: "read", method: "GET", route: "/reminders/send-all", handler: h(sendAll.GET) },
   { id: "send_reminders", area: "Accounting", title: "EMAIL payment reminders (with the statement attached if that's on) to everyone who owes, or to chosen children's parents", kind: "email", method: "POST", route: "/reminders/send-all", handler: h(sendAll.POST), notes: "Body {childIds?: string[]}: leave out to send to everyone who owes. Show the user the list from send_reminders_preview first." },
