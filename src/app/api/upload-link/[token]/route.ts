@@ -21,7 +21,7 @@ export async function POST(req: Request, { params }: { params: Promise<{ token: 
   }
   const { token } = await params;
   const link = readUploadToken(token);
-  if (!link) return NextResponse.json({ error: "This link has expired. Ask Claude for a new one." }, { status: 410 });
+  if (!link || link.k === "direct") return NextResponse.json({ error: "This link has expired. Ask Claude for a new one." }, { status: 410 });
   if (!(await mayUseConnector(link.u, link.o))) {
     return NextResponse.json({ error: "This link can no longer be used." }, { status: 403 });
   }

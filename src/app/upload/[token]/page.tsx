@@ -16,7 +16,9 @@ export const dynamic = "force-dynamic";
 
 export default async function UploadLinkPage({ params }: { params: Promise<{ token: string }> }) {
   const { token } = await params;
-  const link = readUploadToken(token);
+  const read = readUploadToken(token);
+  // Direct-upload links (create_direct_upload) only take a raw PUT.
+  const link = read?.k === "direct" ? null : read;
   const usable = link ? await mayUseConnector(link.u, link.o) : false;
   const child =
     link && usable
@@ -39,7 +41,7 @@ export default async function UploadLinkPage({ params }: { params: Promise<{ tok
         {!link || !child ? (
           <p className="text-sm text-foreground">This upload link has expired or can no longer be used. Ask Claude for a new one.</p>
         ) : (
-          <UploadLinkForm token={token} childName={`${child.firstName} ${child.lastName}`} what={what} kind={link.k} />
+          <UploadLinkForm token={token} childName={`${child.firstName} ${child.lastName}`} what={what} kind={link.k === "photo" ? "photo" : "document"} />
         )}
       </Card>
     </main>

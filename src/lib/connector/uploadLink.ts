@@ -17,9 +17,13 @@ const payloadSchema = z.object({
   o: z.string(), // organizationId
   u: z.string(), // userId
   c: z.string(), // childId
-  k: z.enum(["document", "photo"]),
+  // "direct" (create_direct_upload): raw bytes PUT to /api/upload-link/direct/<token>.
+  k: z.enum(["document", "photo", "direct"]),
   t: z.string().optional(), // document type
   g: z.string().optional(), // guardianId (parent ID documents)
+  n: z.string().optional(), // direct: file name to store
+  m: z.enum(["image/jpeg", "image/png", "application/pdf"]).optional(), // direct: declared type
+  x: z.string().optional(), // direct: one-time code, recorded when used
   e: z.number(), // expires at, ms
 });
 export type UploadLinkPayload = z.infer<typeof payloadSchema>;

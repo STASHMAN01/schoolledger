@@ -46,6 +46,8 @@ export function describeAuditAction(row: AuditRow): string {
       return `emailed parents about missing stationery (${m.class ?? "a class"})`;
     case "newYear.run":
       return `started ${m.year ?? "the new year"}`;
+    case "connector.directUpload":
+      return "uploaded a document through a direct upload link from Claude";
     case "connector.disconnected":
       return "disconnected a Claude connection";
     case "connector.switchedOn":

@@ -1655,3 +1655,14 @@ Dylan asked for an MCP tool that saves a file sent as base64 to a child's docume
 - **Practical limits (told Dylan):** Vercel refuses requests over 4.5 MB, so on the live site the most that can arrive is ~3.3 MB of file; and the file has to be written out by Claude as base64 text in the tool call, so in chat it only suits small files. For phone photos `create_upload_link` stays the reliable route.
 - Checked locally: no confirmation, wrong type, mimeType mismatch, GUARDIAN_ID without guardianId, bad base64, 5.5 MB, unknown child all refused with clear messages; JPEG, PDF (data: URL), GUARDIAN_ID with guardian saved; a 4.8 MB PNG shrunk to a 1.1 MB JPEG and saved; a 3 MB PDF refused; activity log entries identical to the Documents tab. Helpers unit-tested.
 
+## Claude connector: create_direct_upload tool (2 Dec 2026)
+
+Dylan asked for a one-time URL that takes the raw file bytes (`curl -X PUT --data-binary @file -H "Content-Type: ..." <url>`), no login, saved exactly like upload_document. No schema change.
+
+- `create_direct_upload` (`src/lib/connector/documentTool.ts`): childId, documentType, guardianId (required for GUARDIAN_ID, must be the child's), fileName, mimeType, confirmedByUser: true → `{url, method: PUT, contentType, validForMinutes: 30, oneTime, curl, finalise: "Not needed"}`.
+- URL: `/api/upload-link/direct/<token>` (signed upload-link token, kind "direct", carrying type, guardian, file name, declared mime and a one-time code). `PUT` with the raw bytes: Content-Type must equal the declared type; the real bytes must match it; then the shared `saveChildDocument` (also used by upload_document now): max 5 MB, photos shrunk to fit, PDFs under ~2.2 MB, saved through the Documents tab's own route as the admin who asked → `201 {saved, documentId, shrunkToFit}`. No finalise step. `GET` returns what it expects and whether it's been used.
+- One use: the code is recorded in the activity log ("connector.directUpload", with the documentId); a second PUT gets 409 with the first documentId. (Two PUTs at the very same instant could both pass; acceptable.)
+- Direct tokens are refused by the older /upload page and its route (they have no one-time check).
+- On the live site Vercel caps a request at 4.5 MB, so the largest raw file that can arrive is ~4.5 MB.
+- Checked locally with curl: GET info; wrong Content-Type 415; PNG bytes declared as JPEG 415; 5.6 MB 413; 3 MB PDF 413; tampered token 410; 3.3 MB photo saved (shrunk) 201 with documentId; same URL again 409; old upload page refuses the token; tool refuses without confirmation / without guardianId.
+
