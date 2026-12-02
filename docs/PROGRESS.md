@@ -1467,7 +1467,7 @@ Dylan asked for a review of the whole app ("what's missing, what could be easier
   2. A child added with a start date in an earlier year gets fees for THAT year, not the current one (`generateAnnualPlanForChild(..., enrollmentDate year)` on create/import/approve). Worth checking live data for children added in 2026 with older start dates: their charges may sit in 2024/2025 and will now show as "brought forward".
 - Other review findings, not built (Dylan to choose): receipts for parents (PDF/email), collected-vs-expected and monthly income on the dashboard, bank CSV import, family balance/sibling discount, waiting list, authorised collectors list, class announcements, birthdays, working preview deployments (separate test DB), error alerts (Sentry), shared login rate limiting (Upstash), route-level tests; plus confirm Render Postgres is paid with backups and drop `--accept-data-loss` from the Vercel build command.
 
-## Stationery (2 Dec 2026) — NOT MERGED, schema awaiting Dylan's OK
+## Stationery (2 Dec 2026) — schema change approved by Dylan 2 Dec 2026, merged to main
 
 Plan: docs/PLAN.md "Stationery". Centre > Stationery (`/dashboard/centre/stationery`), for teachers (own class) and the office.
 
@@ -1479,7 +1479,7 @@ Plan: docs/PLAN.md "Stationery". Centre > Stationery (`/dashboard/centre/station
 - School purge deletes stationery lists before classes (`src/lib/orgDeletion.ts`).
 - Checked locally (made-up data, browser): admin creates the Ducks 2027 list by pasting + R850; Alpha "pays the fee" → R850 charge on the account, "Fee not paid yet"; Bravo brings items → drop-off of 2 glue sticks (Pritt) → 1/3 complete; saving the list twice more keeps progress; still-missing lists Bravo's crayons + flip file; teacher sees own class only, no amounts/fee field/missing tab, server refuses fee change and the email route (403); fee→items cancels an unpaid charge and is refused once part-paid. Not testable locally: photo upload (no storage) and sending email (no mail service). 385 tests, lint/tsc clean.
 
-Schema change, NOT yet applied (needs Dylan's OK). Additive only: 1 enum, 5 new tables, 2 nullable columns on stored_files.
+Schema change (approved by Dylan 2 Dec 2026, applied by the Vercel build on merge). Additive only: 1 enum, 5 new tables, 2 nullable columns on stored_files.
 
 ```sql
 -- CreateEnum
