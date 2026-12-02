@@ -1644,3 +1644,14 @@ ALTER TABLE "stationery_delivery_lines" ADD CONSTRAINT "stationery_delivery_line
 -- AddForeignKey
 ALTER TABLE "stationery_delivery_lines" ADD CONSTRAINT "stationery_delivery_lines_itemId_fkey" FOREIGN KEY ("itemId") REFERENCES "stationery_items"("id") ON DELETE CASCADE ON UPDATE CASCADE;
 ```
+
+## Claude connector: upload_document tool (2 Dec 2026)
+
+Dylan asked for an MCP tool that saves a file sent as base64 to a child's documents. No schema change.
+
+- `upload_document` (`src/lib/connector/documentTool.ts`): childId, documentType (BIRTH_CERTIFICATE | CLINIC_CARD | GUARDIAN_ID | PROOF_OF_ADDRESS | MEDICAL_AID_CARD | HEALTH_CERTIFICATE | CUSTODY_ORDER | SIGNED_ENROLMENT_FORM, i.e. the app's DOCUMENT_TYPES), guardianId (required for GUARDIAN_ID), fileName, mimeType (image/jpeg, image/png, application/pdf), contentBase64 (plain or data: URL), confirmedByUser: true. Returns documentId.
+- Runs the Documents tab's own route (POST .../children/[childId]/documents) in-process as the connected admin: same storage (ChildDocument.fileData), same activity entry ("child.document.uploaded"), so the required document shows as received.
+- Checks: real file type from its first bytes must match mimeType; max 5 MB decoded. The Documents tab stores at most ~2.2 MB (MAX_DOCUMENT_DATA_URL_CHARS), so bigger photos are shrunk with sharp (like the tab does on the phone); PDFs over ~2.2 MB are refused with a message. Clear errors for every rejection.
+- **Practical limits (told Dylan):** Vercel refuses requests over 4.5 MB, so on the live site the most that can arrive is ~3.3 MB of file; and the file has to be written out by Claude as base64 text in the tool call, so in chat it only suits small files. For phone photos `create_upload_link` stays the reliable route.
+- Checked locally: no confirmation, wrong type, mimeType mismatch, GUARDIAN_ID without guardianId, bad base64, 5.5 MB, unknown child all refused with clear messages; JPEG, PDF (data: URL), GUARDIAN_ID with guardian saved; a 4.8 MB PNG shrunk to a 1.1 MB JPEG and saved; a 3 MB PDF refused; activity log entries identical to the Documents tab. Helpers unit-tested.
+

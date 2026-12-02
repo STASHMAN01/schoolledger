@@ -9,6 +9,7 @@ import { READ_TOOLS } from "./readTools";
 import { PAYMENT_TOOLS } from "./paymentTools";
 import { CHILD_TOOLS } from "./childTools";
 import { ACTION_TOOLS } from "./actionTools";
+import { uploadDocumentTool } from "./documentTool";
 
 export type ToolContent =
   | { type: "text"; text: string }
@@ -48,4 +49,5 @@ export const TOOLS: ConnectorTool[] = [
   ...PAYMENT_TOOLS,
   ...CHILD_TOOLS,
   ...ACTION_TOOLS,
+  uploadDocumentTool,
 ];
