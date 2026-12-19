@@ -6,7 +6,7 @@ placeholders are filled in, and it's cross-checked against the Privacy
 Policy (`PRIVACY_POLICY.md` in this folder) and `SECURITY.md` in the main
 project so the three documents agree with each other.**
 
-_Last updated: 2 October 2026_
+_Last updated: 19 December 2026_
 
 ## 1. Who these terms are between
 
@@ -58,9 +58,8 @@ statements and financial records periodically.
 
 - New schools get a 30-day free trial. No card is needed, and nothing is
   charged automatically when the trial ends.
-- The Service is offered on a paid subscription: R499 a month, R4,990 a
-  year, or (for the first 10 schools only) the founding price of R299 a
-  month, all in South African rand (ZAR). We give at least 30 days' notice
+- The Service is offered on a paid subscription: R299 a month or R2,990 a
+  year, in South African rand (ZAR). We give at least 30 days' notice
   by email before a price change applies to your next renewal.
 - Payment is processed by Paystack. By subscribing, you also agree to
   Paystack's own terms for the payment method you use.

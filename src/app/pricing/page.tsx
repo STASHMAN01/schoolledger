@@ -11,17 +11,15 @@ import { TRIAL_DAYS } from "@/lib/trial";
 import {
   MONTHLY_PRICE,
   YEARLY_PRICE,
-  FOUNDING_PRICE,
   TWELVE_MONTHS_PRICE,
   YEARLY_VS_MONTHLY,
   MONTHS_FREE_ON_YEARLY,
   PLAN_INCLUDES,
 } from "@/lib/pricingDisplay";
-import { FOUNDING_SPOTS, foundingSpotsLeft } from "@/lib/billing/founding";
 
 // Styled to match the homepage after its 2 Oct 2026 rebuild: navy strip,
-// dot-led eyebrows, rounded cards with soft shadows, the founding offer
-// featured and badged, objections and FAQ as expandable panels, navy
+// dot-led eyebrows, rounded cards with soft shadows, the monthly plan
+// featured, objections and FAQ as expandable panels, navy
 // closing section. The content is unchanged -- it was already the
 // strongest part of this page -- only its presentation.
 
@@ -96,12 +94,7 @@ const FAQ = [
 ];
 
 export default async function PricingPage() {
-  const [session, spotsLeft] = await Promise.all([
-    auth(),
-    // Counted from real subscriptions. Never hardcode this: a places-left
-    // figure that doesn't move is an invented scarcity claim.
-    foundingSpotsLeft(),
-  ]);
+  const session = await auth();
 
   return (
     <div className="flex min-h-screen flex-col bg-background">
@@ -129,40 +122,10 @@ export default async function PricingPage() {
               No card, no commitment — free for {TRIAL_DAYS} days.
             </p>
 
-            <div className="mt-10 grid gap-5 md:grid-cols-3">
-              {/* The founding offer leads: it is the one worth noticing, and
-                  the places-left figure is counted from real subscriptions,
-                  never typed in — see foundingSpotsLeft(). */}
-              <div className="relative flex h-full flex-col rounded-2xl border-2 border-brand bg-background p-6 shadow-[var(--shadow-brand)]">
-                <span className="absolute -top-3 right-5 rounded-full bg-brand px-3 py-1 text-[10px] font-semibold uppercase tracking-wide text-brand-foreground">
-                  First {FOUNDING_SPOTS} schools
-                </span>
-                <h2 className="font-display text-base font-semibold text-foreground">
-                  Founding price
-                </h2>
-                <p className="font-display mt-2 text-4xl font-semibold tracking-[-0.04em] text-foreground">
-                  {FOUNDING_PRICE}
-                  <span className="ml-1 text-sm font-normal tracking-normal text-muted-foreground">
-                    / month
-                  </span>
-                </p>
-                <p className="mt-2 min-h-14 text-sm text-muted-foreground">
-                  Locked in for as long as you stay subscribed. Choose it on the
-                  Billing page after your free trial.
-                  {spotsLeft > 0
-                    ? ` ${spotsLeft} of ${FOUNDING_SPOTS} places still open.`
-                    : " All places have been taken."}
-                </p>
-                <Includes />
-                <div className="mt-auto pt-6">
-                  <LinkButton href="/register" className="w-full justify-center">
-                    Start my free trial
-                  </LinkButton>
-                </div>
-              </div>
-
+            <div className="mt-10 grid max-w-4xl gap-5 md:grid-cols-2">
               <PlanCard
                 name="Monthly"
+                featured
                 price={MONTHLY_PRICE}
                 per="/ month"
                 blurb="Pay as you go, cancel any time — no contract."
@@ -294,14 +257,22 @@ function PlanCard({
   price,
   per,
   blurb,
+  featured = false,
 }: {
   name: string;
   price: string;
   per: string;
   blurb: string;
+  featured?: boolean;
 }) {
   return (
-    <div className="flex h-full flex-col rounded-2xl border border-border bg-background p-6 shadow-[var(--shadow-card)]">
+    <div
+      className={`flex h-full flex-col rounded-2xl bg-background p-6 ${
+        featured
+          ? "border-2 border-brand shadow-[var(--shadow-brand)]"
+          : "border border-border shadow-[var(--shadow-card)]"
+      }`}
+    >
       <h2 className="font-display text-base font-semibold text-foreground">{name}</h2>
       <p className="font-display mt-2 text-4xl font-semibold tracking-[-0.04em] text-foreground">
         {price}
@@ -310,7 +281,11 @@ function PlanCard({
       <p className="mt-2 min-h-14 text-sm text-muted-foreground">{blurb}</p>
       <Includes />
       <div className="mt-auto pt-6">
-        <LinkButton href="/register" variant="secondary" className="w-full justify-center">
+        <LinkButton
+          href="/register"
+          variant={featured ? undefined : "secondary"}
+          className="w-full justify-center"
+        >
           Start my free trial
         </LinkButton>
       </div>

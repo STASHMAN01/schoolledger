@@ -151,7 +151,7 @@ export const eventSchema = z
   });
 
 export const checkoutSchema = z.object({
-  plan: z.enum(["monthly", "yearly", "founding"]),
+  plan: z.enum(["monthly", "yearly"]),
 });
 
 export const createInviteSchema = z.object({

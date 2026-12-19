@@ -1666,3 +1666,13 @@ Dylan asked for a one-time URL that takes the raw file bytes (`curl -X PUT --dat
 - On the live site Vercel caps a request at 4.5 MB, so the largest raw file that can arrive is ~4.5 MB.
 - Checked locally with curl: GET info; wrong Content-Type 415; PNG bytes declared as JPEG 415; 5.6 MB 413; 3 MB PDF 413; tampered token 410; 3.3 MB photo saved (shrunk) 201 with documentId; same URL again 409; old upload page refuses the token; tool refuses without confirmation / without guardianId.
 
+
+## Pricing: R299/month, R2,990/year; founding offer retired (19 Dec 2026)
+
+Dylan asked for R299 a month everywhere, yearly included. Chose R2,990/year (keeps "2 months free") and removing the founding-school offer, which was also R299 and so offered nothing extra. No schema change.
+
+- `src/lib/pricingDisplay.ts`: 29,900 / 299,000 cents. Homepage, /pricing (cards, metadata, FAQ figures) and the Billing settings page all read from it; the Billing page no longer types prices out.
+- Founding card removed from homepage, /pricing and Billing; checkout and validation no longer accept `plan: "founding"`; billing config no longer reports founding fields. `src/lib/billing/founding.ts` keeps only the price so the platform overview still counts any school already on `PAYSTACK_PLAN_CODE_FOUNDING`. Monthly is now the featured card. The founding perk "free setup: we load your class list" went with it.
+- Terms of Service and Refund Policy updated to R299 / R2,990, founding wording removed.
+- **Not done in code:** Paystack charges what its plans say. Dylan creates new R299 monthly and R2,990 yearly plans in Paystack and puts their codes in Vercel's `PAYSTACK_PLAN_CODE_MONTHLY` / `PAYSTACK_PLAN_CODE_YEARLY` before this goes live, or checkout would charge R499 / R4,990 under an R299 / R2,990 label.
+- Checked: tsc, eslint on changed files, full vitest (387 passing).

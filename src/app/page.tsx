@@ -13,12 +13,10 @@ import { StatementPreview } from "@/components/StatementPreview";
 import { MobileCtaBar } from "@/components/MobileCtaBar";
 import { SUPPORT_EMAIL, WHATSAPP_LINK, WHATSAPP_NUMBER } from "@/lib/support";
 import { TRIAL_DAYS } from "@/lib/trial";
-import { FOUNDING_SPOTS, foundingSpotsLeft } from "@/lib/billing/founding";
 import {
   MONTHLY_PRICE,
   YEARLY_PRICE,
   YEARLY_VS_MONTHLY,
-  FOUNDING_PRICE,
   MONTHS_FREE_ON_YEARLY,
   PLAN_INCLUDES,
 } from "@/lib/pricingDisplay";
@@ -26,7 +24,7 @@ import {
 // Visual language and section order both follow the reference concept
 // Dylan supplied (2 Oct 2026): navy panels, rounded cards with soft
 // shadows, a product window in the hero, a job/Crechely/old-way table,
-// three pricing cards with the founding offer featured.
+// pricing cards (now two: monthly featured, then yearly).
 //
 // Two departures from the reference, both deliberate:
 //   - Its blue (#1686c2) is not used. White text on it misses WCAG AA;
@@ -237,14 +235,11 @@ export default async function RootPage() {
     redirect("/dashboard");
   }
 
-  const [testimonials, spotsLeft] = await Promise.all([
-    db.testimonial.findMany({
-      where: { status: "APPROVED" },
-      orderBy: { reviewedAt: "desc" },
-      take: 3,
-    }),
-    foundingSpotsLeft(),
-  ]);
+  const testimonials = await db.testimonial.findMany({
+    where: { status: "APPROVED" },
+    orderBy: { reviewedAt: "desc" },
+    take: 3,
+  });
 
   return (
     // Bottom padding on phones only, so the pinned WhatsApp / trial bar
@@ -328,7 +323,7 @@ export default async function RootPage() {
                 Built for early-years centres, not primary and high schools
               </h2>
             </Reveal>
-            <div className="mt-10 grid gap-5 md:grid-cols-3">
+            <div className="mt-10 grid max-w-4xl gap-5 md:grid-cols-2">
               {WHO_ITS_FOR.map((item, i) => (
                 <Reveal key={item.label} delay={i * 80}>
                   <div className="h-full rounded-2xl border border-border bg-surface p-6 shadow-[var(--shadow-card)]">
@@ -358,7 +353,7 @@ export default async function RootPage() {
                 </h2>
               </div>
             </Reveal>
-            <div className="mt-10 grid gap-5 md:grid-cols-3">
+            <div className="mt-10 grid max-w-4xl gap-5 md:grid-cols-2">
               {PAIN_POINTS.map((p, i) => (
                 <Reveal key={p.question} delay={i * 80}>
                   <div className="h-full rounded-2xl border border-border bg-background p-6 shadow-[var(--shadow-card)]">
@@ -681,39 +676,10 @@ export default async function RootPage() {
               </div>
             </Reveal>
 
-            <div className="mt-10 grid gap-5 md:grid-cols-3">
-              {/* Founding offer first and featured: it is the one worth
-                  noticing, and its places-left figure is counted from real
-                  subscriptions — see foundingSpotsLeft(). */}
-              <div className="relative flex h-full flex-col rounded-2xl border-2 border-brand bg-background p-6 shadow-[var(--shadow-brand)]">
-                <span className="absolute -top-3 right-5 rounded-full bg-brand px-3 py-1 text-[10px] font-semibold uppercase tracking-wide text-brand-foreground">
-                  First {FOUNDING_SPOTS} schools
-                </span>
-                <h3 className="font-display text-base font-semibold text-foreground">
-                  Founding price
-                </h3>
-                <p className="font-display mt-2 text-4xl font-semibold tracking-[-0.04em] text-foreground">
-                  {FOUNDING_PRICE}
-                  <span className="ml-1 text-sm font-normal tracking-normal text-muted-foreground">
-                    / month
-                  </span>
-                </p>
-                <p className="mt-2 min-h-10 text-sm text-muted-foreground">
-                  Locked in for as long as your school stays subscribed.
-                  {spotsLeft > 0
-                    ? ` ${spotsLeft} of ${FOUNDING_SPOTS} places still open.`
-                    : " All places have been taken."}
-                </p>
-                <PlanIncludes />
-                <div className="mt-auto pt-6">
-                  <LinkButton href="/register" className="w-full justify-center">
-                    Start my free trial
-                  </LinkButton>
-                </div>
-              </div>
-
+            <div className="mt-10 grid max-w-4xl gap-5 md:grid-cols-2">
               <PlanCard
                 name="Monthly"
+                featured
                 price={MONTHLY_PRICE}
                 per="/ month"
                 blurb="Pay monthly. Cancel any time. No contract."
@@ -854,14 +820,22 @@ function PlanCard({
   price,
   per,
   blurb,
+  featured = false,
 }: {
   name: string;
   price: string;
   per: string;
   blurb: string;
+  featured?: boolean;
 }) {
   return (
-    <div className="flex h-full flex-col rounded-2xl border border-border bg-background p-6 shadow-[var(--shadow-card)]">
+    <div
+      className={`flex h-full flex-col rounded-2xl bg-background p-6 ${
+        featured
+          ? "border-2 border-brand shadow-[var(--shadow-brand)]"
+          : "border border-border shadow-[var(--shadow-card)]"
+      }`}
+    >
       <h3 className="font-display text-base font-semibold text-foreground">{name}</h3>
       <p className="font-display mt-2 text-4xl font-semibold tracking-[-0.04em] text-foreground">
         {price}
@@ -872,7 +846,11 @@ function PlanCard({
       <p className="mt-2 min-h-10 text-sm text-muted-foreground">{blurb}</p>
       <PlanIncludes />
       <div className="mt-auto pt-6">
-        <LinkButton href="/register" variant="secondary" className="w-full justify-center">
+        <LinkButton
+          href="/register"
+          variant={featured ? undefined : "secondary"}
+          className="w-full justify-center"
+        >
           Start my free trial
         </LinkButton>
       </div>

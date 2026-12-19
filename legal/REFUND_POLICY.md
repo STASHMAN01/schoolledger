@@ -1,6 +1,6 @@
 # Refund and Cancellation Policy
 
-Last updated: 30 September 2026
+Last updated: 19 December 2026
 
 Crechely is a trading name of Straight Glow. This policy explains how
 subscriptions, cancellations and refunds work for schools using Crechely.
@@ -19,13 +19,10 @@ Questions: **support@crechely.co.za**.
 
 All prices are in South African rand (ZAR) and are charged through Paystack.
 
-- **Monthly:** R499 a month.
-- **Yearly:** R4,990 a year, billed once a year.
-- **Founding school (first 10 schools only):** R299 a month.
+- **Monthly:** R299 a month.
+- **Yearly:** R2,990 a year, billed once a year.
 
 - One plan includes everything: no per-child fees and no set-up fees.
-- The founding-school price stays at R299 a month for as long as the school
-  stays subscribed. If a founding school cancels, the founding price ends.
 - We give at least **30 days' notice** by email before any price change
   applies to your next renewal.
 
@@ -54,7 +51,7 @@ and every payment and receipt is also listed under **Settings → Billing**.
 - **Yearly plan — 30-day money-back guarantee.** If Crechely isn't right for
   you, email us within 30 days of paying for a yearly plan and we refund it
   in full.
-- **Monthly and founding plans.** Payments are not refunded for part of a
+- **Monthly plan.** Payments are not refunded for part of a
   month; cancelling stops the next payment and you keep access until the
   end of the month you paid for.
 - **Charged by mistake?** If you were charged after cancelling, charged
